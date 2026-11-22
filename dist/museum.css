@@ -115,3 +115,6 @@ kbd{display:inline-block;min-width:1.5em;padding:1px 5px;margin:0 1px;border:1px
 /* Celular: barra de ferramentas no topo, local logo abaixo, joystick e ações embaixo, sem sobreposição. */
 @media(max-width:700px){.gallery{height:min(78dvh,680px)}.gallery-label{display:none}.scene-tools{top:8px;left:8px;right:8px;max-width:none;justify-content:space-between}.camera-modes{flex:1}.camera-modes button{flex:1}.view-caption{top:60px;left:8px;bottom:auto;padding:6px 10px;max-width:calc(100% - 120px)}.view-caption strong{font-size:14px}.view-caption .route-hint{display:none}.mobile-move{top:60px;right:8px}.interact-prompt{bottom:148px;padding:6px 14px;max-width:calc(100% - 24px)}.interact-prompt span{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 @media(pointer:coarse){.interact-prompt .primary{display:none}}
+/* Personalização e conta não usam a grade de duas colunas da ficha: o conteúdo ocupa a largura toda. */
+dialog.avatar-dialog[open],dialog.account-dialog[open]{display:block!important;grid-template-columns:none}
+.avatar-layout,.account-layout{width:100%}.avatar-layout>*,.account-layout>*{min-width:0}
