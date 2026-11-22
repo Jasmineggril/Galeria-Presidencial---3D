@@ -95,3 +95,19 @@ test('chegadas são seguras em todas as salas', () => {
     assert.ok(isWalkable(L, p.x, p.z, open));
   }
 });
+
+test('todas as salas têm bancos fora do corredor, alcançáveis para sentar', () => {
+  for (const L of layouts) {
+    assert.ok(L.benches.length >= 2, 'sala ' + L.roomId);
+    for (const b of L.benches) {
+      assert.ok(Math.abs(b.x) - b.width / 2 > 1.1, 'banco fora da passadeira central');
+      assert.equal(b.seatY, 0.5);
+      assert.equal(b.facing, b.x < 0 ? 90 : -90, 'sentado, olha para os bustos do seu lado');
+      // Ponto do lado do corredor, ao lado do banco: caminhável e com o banco como interação.
+      const spot = {x: b.x + (b.x < 0 ? 1 : -1) * (b.width / 2 + 0.55), y: 0, z: b.z};
+      assert.ok(isWalkable(L, spot.x, spot.z), 'há onde parar ao lado do banco');
+      const near = nearestInteractable(L, spot, b.x < 0 ? Math.PI / 2 : -Math.PI / 2);
+      assert.equal(near?.type, 'bench'); assert.equal(near.index, b.index);
+    }
+  }
+});

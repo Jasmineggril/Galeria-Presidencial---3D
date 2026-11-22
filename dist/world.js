@@ -17,6 +17,7 @@ export const LANDING_LENGTH = 4.2;
 export const STATION_SPACING = 5.4;
 export const STATION_X = 5;
 export const PEDESTAL_RADIUS = 0.62;
+export const BENCH_SEAT = 0.5;
 const ENTRY_Z = 7;
 const STAIR_X0 = -3.4, STAIR_X1 = -0.6;
 const LANDING_X0 = -4.6, LANDING_X1 = 0.6;
@@ -47,14 +48,15 @@ export function roomLayout({ roomId = 1, count = 2, totalRooms = 6 } = {}) {
   }
   const obstacles = stations.map(s => ({ x: s.x, z: s.z, radius: PEDESTAL_RADIUS + 0.12, kind: 'pedestal' }));
   const benches = [];
-  if (perSide >= 3) {
-    for (let k = 0; k < perSide - 1; k += 2) {
-      // Bancos paralelos ao corredor, entre as fileiras: o centro (passadeira) fica livre.
-      const z = -(k + 0.5) * STATION_SPACING;
-      for (const x of [-2.6, 2.6]) {
-        benches.push({ x, z, width: 0.62, depth: 2.0 });
-        for (const off of [-0.6, 0, 0.6]) obstacles.push({ x, z: z + off, radius: 0.42, kind: 'bench' });
-      }
+  // Bancos paralelos ao corredor, entre as fileiras: o centro (passadeira) fica livre.
+  // Salas pequenas ganham um par de bancos depois da última fileira.
+  const benchRows = perSide >= 3 ? [] : [-(perSide - 1) * STATION_SPACING - 4.6];
+  for (let k = 0; k < perSide - 1 && perSide >= 3; k += 2) benchRows.push(-(k + 0.5) * STATION_SPACING);
+  for (const z of benchRows) {
+    for (const x of [-2.6, 2.6]) {
+      // Sentado, o visitante olha para os bustos do mesmo lado do banco.
+      benches.push({ index: benches.length, x, z, width: 0.62, depth: 2.0, seatY: BENCH_SEAT, facing: x < 0 ? 90 : -90 });
+      for (const off of [-0.6, 0, 0.6]) obstacles.push({ x, z: z + off, radius: 0.42, kind: 'bench' });
     }
   }
   const landingZ1 = zEnd - STAIR_LENGTH, landingZ0 = landingZ1 - LANDING_LENGTH;
@@ -237,13 +239,20 @@ export function findPath(layout, from, to, open, { cell = 0.4, maxNodes = 20000 
 }
 
 /** Peça ou porta mais próxima, priorizando o que está à frente do visitante. */
-export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2.3, doorReach = 1.9 } = {}) {
+export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2.3, doorReach = 1.9, benchReach = 0.9 } = {}) {
   const fx = -Math.sin(heading), fz = -Math.cos(heading);
   const candidates = [];
   for (const s of layout.stations) {
     if (Math.abs((pos.y ?? 0)) > 0.5) continue;
     const d = Math.hypot(pos.x - s.x, pos.z - s.z) - PEDESTAL_RADIUS;
     if (d <= stationReach) candidates.push({ type: 'station', index: s.index, x: s.x, z: s.z, d });
+  }
+  for (const b of layout.benches || []) {
+    if (Math.abs(pos.y ?? 0) > 0.5) continue;
+    // Distância até a borda do banco (retângulo), não até o centro.
+    const dx = Math.max(0, Math.abs(pos.x - b.x) - b.width / 2), dz = Math.max(0, Math.abs(pos.z - b.z) - b.depth / 2);
+    const d = Math.hypot(dx, dz);
+    if (d <= benchReach) candidates.push({ type: 'bench', index: b.index, x: b.x, z: b.z, d });
   }
   for (const door of layout.doors) {
     const dy = Math.abs((pos.y ?? 0) - (door.y ?? 0));

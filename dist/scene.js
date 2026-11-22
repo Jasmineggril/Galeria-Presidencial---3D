@@ -31,7 +31,7 @@ const input = new InputState();
 const state = {
   pos: {x: 0, y: 0, z: 4}, visY: 0, vel: {x: 0, z: 0}, heading: 0, yaw: 0,
   pitch: {...DEFAULT_PITCH}, zoom: {...DEFAULT_ZOOM}, mode: 'third',
-  open: new Set(), path: null, enabled: false, near: null, nearKey: '', zone: 'hall',
+  open: new Set(), path: null, seated: null, enabled: false, near: null, nearKey: '', zone: 'hall',
   cam: null, doorLeaves: new Map(), stationRings: [], lights: [], lastProbe: 0, lastLight: 0, selectedBust: null, prepared: false
 };
 const $ = id => document.getElementById(id);
@@ -171,7 +171,7 @@ function buildRoom() {
   // Estações: busto como peça principal, pedestal, placa e luz.
   members.forEach((p, i) => addStation(p, i, style, glow, signs));
   // Bancos fora do corredor de circulação.
-  for (const b of L.benches) { box(exhibition, [b.x, 0.45, b.z], [b.width, 0.1, b.depth], '#6e5338', {rough: 0.6}); for (const off of [-0.8, 0.8]) box(exhibition, [b.x, 0.2, b.z + off], [b.width - 0.1, 0.4, 0.12], '#2f3d36'); }
+  for (const b of L.benches) { const seatEl = box(exhibition, [b.x, 0.45, b.z], [b.width, 0.1, b.depth], '#6e5338', {rough: 0.6, attrs: {class: 'gp-interactive'}}); onSelect(seatEl, () => clickBench(b)); for (const off of [-0.8, 0.8]) box(exhibition, [b.x, 0.2, b.z + off], [b.width - 0.1, 0.4, 0.12], '#2f3d36'); }
   // Portas.
   for (const d of L.doors) buildDoor(d, style, signs);
   // Totem de orientação com o mapa do percurso, ao lado da entrada.
@@ -317,7 +317,10 @@ function tickVisitor(t, dt) {
   const turn = input.turn(); if (turn) state.yaw += turn * TURN_SPEED * dt;
   // Direção desejada: teclado/joystick ou caminho automático.
   const axis = input.axis(); let desired = {x: 0, z: 0};
-  if (Math.hypot(axis.forward, axis.right) > 0) { state.path = null; const d = moveDirection(axis, state.yaw); desired = {x: d.x * WALK_SPEED, z: d.z * WALK_SPEED}; }
+  // Sentado: começar a andar faz o personagem levantar ao lado do banco.
+  if (state.seated && Math.hypot(axis.forward, axis.right) > 0) standUp();
+  if (state.seated) state.path = null;
+  else if (Math.hypot(axis.forward, axis.right) > 0) { state.path = null; const d = moveDirection(axis, state.yaw); desired = {x: d.x * WALK_SPEED, z: d.z * WALK_SPEED}; }
   else if (state.path?.length && state.enabled) {
     const wp = state.path[0], dx = wp.x - state.pos.x, dz = wp.z - state.pos.z, dist = Math.hypot(dx, dz);
     if (dist < 0.18) { state.path.shift(); if (!state.path.length) { state.path = null; state.onArrive?.(); state.onArrive = null; } }
@@ -331,14 +334,18 @@ function tickVisitor(t, dt) {
   if (moved.blocked) state.vel = {x: 0, z: 0};
   state.pos = {x: moved.x, y: moved.y, z: moved.z};
   state.visY += (state.pos.y - state.visY) * Math.min(1, dt * 14);
-  if (state.mode === 'first') state.heading = state.yaw;
+  const seat = state.seated;
+  if (seat) state.heading = deg(seat.facing);
+  else if (state.mode === 'first') state.heading = state.yaw;
   else if (speed > 0.08) state.heading = turnToward(state.heading, headingFor(state.vel.x, state.vel.z), 10 * dt);
+  // Sentado, o personagem fica sobre o banco; a posição de colisão continua ao lado dele.
+  const shown = seat ? {x: seat.x, y: 0, z: seat.z} : {x: state.pos.x, y: state.visY, z: state.pos.z};
   avatar.group.position.set(0, 0, 0);
-  visitorEl.object3D.position.set(state.pos.x, state.visY, state.pos.z);
+  visitorEl.object3D.position.set(shown.x, shown.y, shown.z);
   visitorEl.object3D.rotation.set(0, state.heading, 0);
-  avatar.update(dt, speed / WALK_SPEED, {reducedMotion});
-  // Câmera.
-  const pose = cameraPose(state.mode, {x: state.pos.x, y: state.visY, z: state.pos.z}, state.yaw, state.pitch[state.mode], state.zoom[state.mode], layout.volume, state.open);
+  avatar.update(dt, seat ? 0 : speed / WALK_SPEED, {reducedMotion});
+  // Câmera (olhos mais baixos quando sentado).
+  const pose = cameraPose(state.mode, {x: shown.x, y: shown.y - (seat ? 0.45 : 0), z: shown.z}, state.yaw, state.pitch[state.mode], state.zoom[state.mode], layout.volume, state.open);
   if (!state.cam || reducedMotion) state.cam = {p: {...pose.position}, t: {...pose.target}};
   else { const k = Math.min(1, dt * (state.mode === 'first' ? 30 : 10)); for (const key of ['p', 't']) { const src = key === 'p' ? pose.position : pose.target; for (const a of ['x', 'y', 'z']) state.cam[key][a] += (src[a] - state.cam[key][a]) * k; } }
   // O grupo da entidade aponta +z para o alvo; a câmera olha para -z, por isso mira o ponto espelhado.
@@ -349,7 +356,7 @@ function tickVisitor(t, dt) {
   // Proximidade (com folga de tempo para não pesar).
   if (t - state.lastProbe > 120) {
     state.lastProbe = t;
-    const near = nearestInteractable(layout, state.pos, state.mode === 'first' ? state.yaw : state.heading);
+    const near = state.seated ? {type: 'seated', index: state.seated.index} : nearestInteractable(layout, state.pos, state.mode === 'first' ? state.yaw : state.heading);
     const key = near ? near.type + ':' + (near.index ?? near.id) : '';
     if (key !== state.nearKey) {
       if (state.near?.type === 'station') state.stationRings[state.near.index]?.setAttribute('visible', false);
@@ -366,7 +373,21 @@ function tickVisitor(t, dt) {
     state.lights.forEach((l, i) => { const hit = sorted[i]; if (hit) { l.object3D.position.set(hit.s.x * 0.8, 3.1, hit.s.z); l.object3D.visible = true; } else l.object3D.visible = false; });
   }
 }
+function sitOn(bench) {
+  if (!bench) return false;
+  state.seated = bench; state.path = null; state.vel = {x: 0, z: 0};
+  avatar?.setPose('sit'); state.nearKey = '';
+  callbacks.prompt?.({text: 'Sentado no banco · ande ou pressione E para levantar', action: 'Levantar'});
+  return true;
+}
+function standUp() {
+  if (!state.seated) return false;
+  state.seated = null; avatar?.setPose('stand'); state.nearKey = '';
+  return true;
+}
 function promptFor(near) {
+  if (state.seated) return {text: 'Sentado no banco · ande ou pressione E para levantar', action: 'Levantar'};
+  if (near.type === 'bench') return {text: 'Sentar no banco', action: 'Sentar'};
   if (near.type === 'station') { const p = members[near.index]; return {text: 'Ouvir e ler · ' + p.name, action: 'Abrir ficha'}; }
   const door = layout.doors.find(d => d.id === near.id);
   const open = state.open.has(door.id);
@@ -414,6 +435,13 @@ function clickDoor(door) {
   if (state.mode === 'iso') { walkTo({x: door.x, z: door.z + (door.facing === 0 ? 1 : -1)}, () => activateDoor(door)); return; }
   callbacks.notice?.('Aproxime-se da porta para abri-la.');
 }
+function clickBench(b) {
+  const dx = Math.max(0, Math.abs(state.pos.x - b.x) - b.width / 2), dz = Math.max(0, Math.abs(state.pos.z - b.z) - b.depth / 2);
+  if (Math.hypot(dx, dz) < 1.2) { sitOn(b); return; }
+  // Na visão elevada, caminha até o lado do corredor e senta.
+  if (state.mode === 'iso') { walkTo({x: b.x + (b.x < 0 ? 1 : -1) * (b.width / 2 + 0.55), z: b.z}, () => sitOn(b)); return; }
+  callbacks.notice?.('Aproxime-se do banco para sentar.');
+}
 function walkTo(point, onArrive) {
   const path = findPath(layout, state.pos, point, state.open);
   if (!path) { callbacks.notice?.('Não há caminho livre até esse ponto.'); return false; }
@@ -423,7 +451,9 @@ function walkTo(point, onArrive) {
 /** Interação por tecla, botão ou toque: abre a peça ou a porta mais próxima. */
 export function interact() {
   if (!state.enabled) return false;
+  if (state.seated) { standUp(); return true; }
   const near = state.near;
+  if (near?.type === 'bench') return sitOn(layout.benches[near.index]);
   if (!near) { callbacks.notice?.('Aproxime-se de um busto ou de uma porta para interagir.'); return false; }
   if (near.type === 'station') { const p = members[near.index]; state.selectedBust = p.id; callbacks.detail(p.id); return true; }
   activateDoor(layout.doors.find(d => d.id === near.id)); return true;
@@ -527,6 +557,7 @@ function buildExhibition(arrival = 'entry') {
   placeVisitor(spawn);
 }
 function placeVisitor(spawn) {
+  standUp();
   const p = safePosition(layout, {x: spawn.x, z: spawn.z}, state.open);
   state.pos = {x: p.x, y: p.y, z: p.z}; state.visY = p.y; state.vel = {x: 0, z: 0}; state.path = null;
   state.heading = deg(spawn.yaw); state.yaw = deg(spawn.yaw); state.cam = null; state.near = null; state.nearKey = ''; state.zone = zoneAt(layout, state.pos);
@@ -560,7 +591,7 @@ export function setQuality(q) {
 }
 export function setJoystick(x, y) { input.setJoystick(x, y); }
 export function zoomCamera(delta) { zoomBy(delta); }
-export function getVisitorState() { return {pos: {...state.pos}, heading: state.heading, yaw: state.yaw, mode: state.mode, open: [...state.open], zone: state.zone, near: state.near ? {...state.near} : null, room: layout?.roomId, path: state.path ? state.path.length : 0}; }
+export function getVisitorState() { return {pos: {...state.pos}, heading: state.heading, yaw: state.yaw, mode: state.mode, open: [...state.open], zone: state.zone, seated: state.seated ? state.seated.index : null, near: state.near ? {...state.near} : null, room: layout?.roomId, path: state.path ? state.path.length : 0}; }
 export function applyVisitorAvatar(data) { avatarData = data; if (scene?.hasLoaded && visitorEl) buildVisitor(); }
 export function setMovement(enabled) { state.enabled = !!enabled && currentMode !== 'vr'; input.setEnabled(state.enabled); if (!state.enabled) { state.vel = {x: 0, z: 0}; state.path = null; } }
 export function isXR() { return !!scene?.is('vr-mode'); }

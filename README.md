@@ -33,7 +33,9 @@ Abra http://localhost:8000. Ou use iniciar_windows.bat/iniciar.sh. Não há depe
 
 ## Controles
 
-**Computador**: WASD caminham; ↑/↓ andam; ←/→ giram a câmera; arraste com o mouse para olhar; roda do mouse ou +/− aproximam; **E** interage com a peça ou porta mais próxima (Enter também, com foco na sala); **C** troca a câmera; Z/X giram o busto selecionado. Na visão elevada, clique no chão para caminhar. Clique em um busto ou placa abre a ficha diretamente.
+**Computador**: WASD caminham; ↑/↓ andam; ←/→ giram a câmera; arraste com o mouse para olhar; roda do mouse ou +/− aproximam; **E** interage com a peça ou porta mais próxima (Enter também, com foco na sala); **C** troca a câmera; Z/X giram o busto selecionado. Na visão elevada, clique no chão para caminhar. Clique em um busto ou placa abre a ficha diretamente. Perto de um banco, **E** faz o personagem sentar (de frente para os bustos daquele lado); andar ou **E** de novo levanta. Na visão elevada, clicar no banco leva o personagem até ele.
+
+**Na ficha**: o busto 3D aparece acima dos botões Girar e Frente e gira na hora (também arrastando ou com ←/→ quando o busto tem foco); se a peça está na sala atual, o busto da sala gira junto.
 
 **Celular/tablet**: joystick virtual à esquerda; arraste em qualquer outro ponto da sala para girar a câmera (dois dedos ao mesmo tempo funcionam: um no joystick, outro na tela); pinça aproxima; botão **E** grande à direita, junto ao polegar, e botão de câmera ao lado. As setas ← → no alto levam direto à peça anterior/seguinte.
 
@@ -62,7 +64,7 @@ Acervo completo sem caminhada; texto sem WebGL; foco visível e navegação por 
 
 ## Testes e verificação
 
-`npm run check` verifica a sintaxe e executa 52 testes (34 anteriores e 18 novos). Os novos cobrem: estações sem sobreposição e corredor livre; portas de cada sala; escada fechada bloqueando e aberta descendo degrau a degrau sem cair; colisão com paredes e pedestais; caminho contornando pedestal e respeitando porta fechada; interação por proximidade; chegadas seguras; ciclo e limites das câmeras; terceira pessoa sem atravessar parede/teto; movimento relativo à câmera; teclado, joystick, pausa e limpeza; não mover ao digitar; aceleração; peças do personagem; persistência do convidado; 36 perfis de busto distintos; validação dos formulários.
+`npm run check` verifica a sintaxe e executa 53 testes (34 anteriores e 19 novos, incluindo bancos em todas as salas). Os novos cobrem: estações sem sobreposição e corredor livre; portas de cada sala; escada fechada bloqueando e aberta descendo degrau a degrau sem cair; colisão com paredes e pedestais; caminho contornando pedestal e respeitando porta fechada; interação por proximidade; chegadas seguras; ciclo e limites das câmeras; terceira pessoa sem atravessar parede/teto; movimento relativo à câmera; teclado, joystick, pausa e limpeza; não mover ao digitar; aceleração; peças do personagem; persistência do convidado; 36 perfis de busto distintos; validação dos formulários.
 
 Verificação no navegador integrado (desktop emulado e celular emulado 375×812; **não houve teste em aparelho físico nem headset**): entrar como convidado; personalizar e confirmar a mesma aparência na sala; caminhar nos três modos; contornar o pedestal de Floriano pela visão elevada; abrir a ficha, reproduzir, pausar, continuar e parar o MP3 ElevenLabs de Lula; fechar a ficha e retomar a caminhada; abrir a porta, descer a escada até o patamar e entrar na Sala 2; voltar ao patamar da Sala 1 e subir; elevador da Sala 2 para a Sala 3; porta final da Sala 6; recarregar e recuperar aparência e progresso; joystick por toque emulado; memória estável em dois ciclos pelas seis salas. Parte da verificação rodou com o laço de animação acionado manualmente porque o painel do navegador estava em segundo plano.
 

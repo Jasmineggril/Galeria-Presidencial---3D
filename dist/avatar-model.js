@@ -173,25 +173,35 @@ export function buildAvatar(THREE, input) {
   root.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   root.userData = {kind: 'visitor-avatar', parts: avatarParts(a), avatar: a};
 
-  let phase = 0, amount = 0, time = 0;
-  /** Anima parado (respiração) e caminhada proporcional à velocidade (0–1). */
+  let phase = 0, amount = 0, time = 0, pose = 'stand', sit = 0;
+  /** Postura: 'stand' (em pé/caminhando) ou 'sit' (sentado em um banco). */
+  function setPose(next) { pose = next === 'sit' ? 'sit' : 'stand'; }
+  /** Anima parado (respiração), caminhada proporcional à velocidade (0–1) e sentar.
+   * Sinais (o personagem olha para -z): rotação x positiva leva perna/braço para a frente. */
   function update(dt, speed01, {reducedMotion = false} = {}) {
     time += dt;
-    amount += (Math.min(1, speed01) - amount) * Math.min(1, dt * 10);
+    const target = pose === 'sit' ? 1 : 0;
+    sit = reducedMotion ? target : sit + (target - sit) * Math.min(1, dt * 8);
+    amount += (Math.min(1, pose === 'sit' ? 0 : speed01) - amount) * Math.min(1, dt * 10);
     phase += dt * (5.2 + 3.2 * amount) * (amount > 0.02 ? 1 : 0);
     const swing = Math.sin(phase) * amount;
     for (const l of legs) {
       const s = swing * l.side * (l.hip.userData.skirt ? 0.42 : 0.58);
-      l.hip.rotation.x = s;
-      l.knee.rotation.x = Math.max(0, -Math.sin(phase + (l.side > 0 ? Math.PI : 0))) * 0.7 * amount;
+      // O joelho dobra para trás quando a perna está atrás.
+      const walkKnee = -Math.max(0, -Math.sin(phase + (l.side > 0 ? Math.PI : 0))) * 0.7 * amount;
+      l.hip.rotation.x = s * (1 - sit) + 1.5 * sit;
+      l.knee.rotation.x = walkKnee * (1 - sit) - 1.5 * sit;
     }
     for (const arm of arms) {
-      arm.shoulder.rotation.x = -swing * arm.side * 0.5 + (1 - amount) * Math.sin(time * 1.3 + arm.side) * 0.03;
-      arm.elbow.rotation.x = -0.18 - 0.3 * amount;
+      const walkShoulder = -swing * arm.side * 0.5 + (1 - amount) * Math.sin(time * 1.3 + arm.side) * 0.03;
+      arm.shoulder.rotation.x = walkShoulder * (1 - sit) + 0.45 * sit;
+      arm.elbow.rotation.x = (0.18 + 0.3 * amount) * (1 - sit) + 0.75 * sit;
     }
     const bob = reducedMotion ? 0.012 : 0.03;
-    body.position.y = Math.abs(Math.cos(phase)) * bob * amount;
-    body.rotation.x = 0.07 * amount;
+    // Sentado: quadril desce até o assento (0,5 m) e recua um pouco sobre o banco.
+    body.position.y = Math.abs(Math.cos(phase)) * bob * amount * (1 - sit) - 0.21 * sit;
+    body.position.z = 0.12 * sit;
+    body.rotation.x = -0.07 * amount * (1 - sit);
     torso.scale.y = 1 + Math.sin(time * 2.1) * 0.01 * (1 - amount);
     head.rotation.y = (1 - amount) * Math.sin(time * 0.45) * 0.08;
   }
@@ -200,5 +210,5 @@ export function buildAvatar(THREE, input) {
     materials.forEach(m => m.dispose());
   }
   update(0, 0);
-  return {group: root, update, dispose, height: 1.72};
+  return {group: root, update, setPose, get pose() { return pose; }, dispose, height: 1.72};
 }
