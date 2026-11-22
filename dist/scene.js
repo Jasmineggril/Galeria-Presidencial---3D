@@ -590,6 +590,12 @@ export function setQuality(q) {
   return quality;
 }
 export function setJoystick(x, y) { input.setJoystick(x, y); }
+/** Giro contínuo da câmera (analógico direito do controle): valores de -1 a 1 por segundo. */
+export function lookBy(dx, dy, dt) {
+  if (!state.enabled) return;
+  state.yaw -= dx * 2.4 * dt;
+  state.pitch[state.mode] = clampPitch(state.mode, state.pitch[state.mode] + dy * 1.6 * dt);
+}
 export function zoomCamera(delta) { zoomBy(delta); }
 export function getVisitorState() { return {pos: {...state.pos}, heading: state.heading, yaw: state.yaw, mode: state.mode, open: [...state.open], zone: state.zone, seated: state.seated ? state.seated.index : null, near: state.near ? {...state.near} : null, room: layout?.roomId, path: state.path ? state.path.length : 0}; }
 export function applyVisitorAvatar(data) { avatarData = data; if (scene?.hasLoaded && visitorEl) buildVisitor(); }

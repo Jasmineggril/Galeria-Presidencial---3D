@@ -13,7 +13,8 @@ import {markVisited,saveQuizResult,loadProgress,saveProgress,loadRemoteProgress}
 import {isGuestMode,currentAccountLabel,signUp,signIn,signOut,requestPasswordReset,loadSession,backendConfig} from './account.js';
 import {validateSignIn,validateSignUp,validateEmail} from './forms.js';
 import {CAMERA_LABELS,nextMode} from './camera-rig.js';
-import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState} from './scene.js';
+import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState,lookBy,zoomCamera} from './scene.js';
+import {readGamepad,newlyPressed,menuDirection,nextFocusIndex,shouldRepeat} from './gamepad.js';
 
 const $=id=>document.getElementById(id);const progressState=loadProgress();const visited=new Set(progressState.visited||[]);
 const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
@@ -277,3 +278,50 @@ initializeScene({
 supportsXR().then(s=>{if(s){$('vr-button').disabled=false;$('vr-button').textContent='Entrar em RV';}});window.addEventListener('pagehide',()=>narrator.stop());
 // Para testes e depuração no navegador (somente leitura).
 window.GP_DEBUG={state:getVisitorState};
+
+/* ---------------- Controle remoto de TV e controle de video game */
+// Foco linear dentro da janela aberta (ou da página), para setas do controle remoto e direcional.
+const FOCUSABLE='button:not([disabled]),a[href],input:not([disabled]):not([type=hidden]),select:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
+function focusables(root){return [...root.querySelectorAll(FOCUSABLE)].filter(e=>!e.closest('[hidden]')&&e.getClientRects().length);}
+function moveFocus(dir){const root=document.querySelector('dialog[open]')||document.body;const list=focusables(root);const n=nextFocusIndex(list.length,list.indexOf(document.activeElement),dir);if(n>=0){list[n].focus();list[n].scrollIntoView?.({block:'nearest',inline:'nearest'});}}
+window.addEventListener('keydown',e=>{
+ const d=document.querySelector('dialog[open]');
+ // Tecla "voltar" de controles remotos fecha a janela aberta.
+ if(d&&['BrowserBack','GoBack','Back'].includes(e.key)){e.preventDefault();d.close();return;}
+ if(!d)return;
+ const t=e.target,tag=(t.tagName||'').toLowerCase(),typing=tag==='input'&&!['button','checkbox','radio','submit'].includes(t.type)||tag==='textarea'||tag==='select';
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){if(tag==='select'||t.type==='range')return;e.preventDefault();moveFocus(e.key==='ArrowDown'?'down':'up');}
+ else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!typing&&t.type!=='range'&&t.getAttribute?.('role')!=='tab'&&t.tagName!=='CANVAS'){e.preventDefault();moveFocus(e.key==='ArrowRight'?'right':'left');}
+},true);
+let gpTimer=0,gpPrev=null,gpHeld={dir:null,since:0,last:null},gpAnnounced=false,gpLast=performance.now();
+function gamepadMode(){if(gpAnnounced)return;gpAnnounced=true;document.documentElement.classList.add('gamepad');document.querySelector('#interact-action kbd').textContent='A';toast('Controle conectado: analógicos andam e giram a câmera, A interage, B volta, Y troca a câmera, LB/RB peça anterior/seguinte.');}
+function pollGamepad(){
+ const pads=[...(navigator.getGamepads?.()||[])].filter(p=>p&&p.connected);
+ if(!pads.length){clearInterval(gpTimer);gpTimer=0;gpPrev=null;setJoystick(0,0);return;}
+ const now=performance.now(),dt=Math.min(.1,(now-gpLast)/1000);gpLast=now;
+ const cur=readGamepad(pads[0]),pressed=newlyPressed(gpPrev,cur);gpPrev=cur;
+ if(pressed.length||cur.move.x||cur.move.y||cur.look.x||cur.look.y)gamepadMode();
+ const dialog=document.querySelector('dialog[open]'),inScene=entered&&!dialog&&!travelling&&!isXR();
+ if(inScene){
+  setJoystick(cur.move.x,cur.move.y);lookBy(cur.look.x,cur.look.y,dt);
+  if(cur.buttons.lt)zoomCamera(4*dt);if(cur.buttons.rt)zoomCamera(-4*dt);
+  for(const b of pressed){
+   if(b==='a')interact();else if(b==='y')applyMode(nextMode(getCameraMode()));
+   else if(b==='x'||b==='start')$('onboarding').hidden=!$('onboarding').hidden;
+   else if(b==='lb')$('prev-view').click();else if(b==='rb')$('next-view').click();
+   else if(b==='select')toggleFullscreen().catch(()=>{});
+  }
+  return;
+ }
+ setJoystick(0,0);
+ // Menus, fichas e página: direcional move o foco, A confirma, B volta.
+ const dir=menuDirection(cur);
+ if(dir!==gpHeld.dir)gpHeld={dir,since:now,last:null};
+ if(dir&&shouldRepeat(now-gpHeld.since,gpHeld.last)){gpHeld.last=now-gpHeld.since;moveFocus(dir);}
+ for(const b of pressed){
+  if(b==='a'){const el=document.activeElement;if(el&&el!==document.body&&el.matches(FOCUSABLE))el.click();else if(!entered&&!dialog&&!$('enter-button').disabled)$('enter-button').focus();}
+  else if(b==='b'){if(dialog)dialog.close();}
+  else if(b==='start'&&!entered&&!dialog&&ready)startVisit();
+ }
+}
+window.addEventListener('gamepadconnected',()=>{if(!gpTimer){gpLast=performance.now();gpTimer=setInterval(pollGamepad,33);}});

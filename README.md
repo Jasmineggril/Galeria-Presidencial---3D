@@ -39,6 +39,12 @@ Abra http://localhost:8000. Ou use iniciar_windows.bat/iniciar.sh. Não há depe
 
 **Celular/tablet**: joystick virtual à esquerda; arraste em qualquer outro ponto da sala para girar a câmera (dois dedos ao mesmo tempo funcionam: um no joystick, outro na tela); pinça aproxima; botão **E** grande à direita, junto ao polegar, e botão de câmera ao lado. As setas ← → no alto levam direto à peça anterior/seguinte.
 
+**Controle de video game** (Gamepad API, mapeamento padrão — Xbox, PlayStation e similares conectados ao computador, console com navegador ou TV): analógico esquerdo caminha, direito gira a câmera; **A** interage; **B** volta/fecha; **Y** troca a câmera; **X** ou Start mostram os controles; LB/RB vão à peça anterior/seguinte; LT/RT aproximam/afastam; Select alterna a tela cheia. Em fichas e menus, direcional ou analógico move o foco e A confirma.
+
+**Controle remoto de TV**: setas andam e giram, OK (Enter) interage com a sala em foco; nas janelas, setas movem o foco entre os botões e Voltar fecha.
+
+**Telas**: em tablets e celulares as salas viram uma faixa horizontal e a galeria ocupa a largura toda; com o celular deitado, a galeria ocupa a tela inteira com controles compactos; em TVs e telas grandes (a partir de 1600 px) a interface fica maior e o foco mais visível; áreas seguras de aparelhos com recorte são respeitadas.
+
 Os controles pausam ao abrir fichas, conta, personalização e menus; não movem o personagem ao digitar; são limpos ao perder foco ou cancelar o toque; e não rolam a página. Em WebXR, use controles com raio ou seleção por olhar.
 
 ## Acessibilidade e desempenho
@@ -55,6 +61,7 @@ Acervo completo sem caminhada; texto sem WebGL; foco visível e navegação por 
 - `dist/avatar.js` e `dist/avatar-model.js`: dados, persistência e modelo 3D do personagem.
 - `dist/bust-sculpt.js`: bustos v2 e perfis por presidente. `dist/busts.js` e `catalog-busts.js` permanecem para os GLB anteriores.
 - `dist/forms.js`: validação dos formulários de conta.
+- `dist/gamepad.js`: leitura do controle de video game, zona morta, repetição e navegação por foco (puro, testado).
 - `dist/catalog.js`: 36 biografias, roteiros, fontes, salas, casos especiais e quizzes (corte histórico 02/11/2026).
 - `dist/assets/`: retratos com créditos, GLB anteriores, prévias, áudios e manifesto.
 - `docs/capturas/`: imagens reais da implementação, renderizadas no navegador.
@@ -64,7 +71,7 @@ Acervo completo sem caminhada; texto sem WebGL; foco visível e navegação por 
 
 ## Testes e verificação
 
-`npm run check` verifica a sintaxe e executa 53 testes (34 anteriores e 19 novos, incluindo bancos em todas as salas). Os novos cobrem: estações sem sobreposição e corredor livre; portas de cada sala; escada fechada bloqueando e aberta descendo degrau a degrau sem cair; colisão com paredes e pedestais; caminho contornando pedestal e respeitando porta fechada; interação por proximidade; chegadas seguras; ciclo e limites das câmeras; terceira pessoa sem atravessar parede/teto; movimento relativo à câmera; teclado, joystick, pausa e limpeza; não mover ao digitar; aceleração; peças do personagem; persistência do convidado; 36 perfis de busto distintos; validação dos formulários.
+`npm run check` verifica a sintaxe e executa 57 testes (34 anteriores e 23 novos, incluindo bancos em todas as salas e controle de video game). Os novos cobrem: estações sem sobreposição e corredor livre; portas de cada sala; escada fechada bloqueando e aberta descendo degrau a degrau sem cair; colisão com paredes e pedestais; caminho contornando pedestal e respeitando porta fechada; interação por proximidade; chegadas seguras; ciclo e limites das câmeras; terceira pessoa sem atravessar parede/teto; movimento relativo à câmera; teclado, joystick, pausa e limpeza; não mover ao digitar; aceleração; peças do personagem; persistência do convidado; 36 perfis de busto distintos; validação dos formulários.
 
 Verificação no navegador integrado (desktop emulado e celular emulado 375×812; **não houve teste em aparelho físico nem headset**): entrar como convidado; personalizar e confirmar a mesma aparência na sala; caminhar nos três modos; contornar o pedestal de Floriano pela visão elevada; abrir a ficha, reproduzir, pausar, continuar e parar o MP3 ElevenLabs de Lula; fechar a ficha e retomar a caminhada; abrir a porta, descer a escada até o patamar e entrar na Sala 2; voltar ao patamar da Sala 1 e subir; elevador da Sala 2 para a Sala 3; porta final da Sala 6; recarregar e recuperar aparência e progresso; joystick por toque emulado; memória estável em dois ciclos pelas seis salas. Parte da verificação rodou com o laço de animação acionado manualmente porque o painel do navegador estava em segundo plano.
 

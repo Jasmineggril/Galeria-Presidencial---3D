@@ -125,3 +125,53 @@ dialog.avatar-dialog[open],dialog.account-dialog[open]{display:block!important;g
 .bust-viewer img{width:100%;height:100%;object-fit:contain}
 .bust-viewer-hint{margin:0;padding:6px 14px;font-size:12px;color:#5a4b33;text-align:center}
 .bust-study .bust-actions{margin:0;padding:10px 14px;border-top:1px solid #d8cdb5;background:#f6f3eb;flex-wrap:wrap}
+
+/* ===== Responsividade: tablet, celular deitado, TV e controle ===== */
+/* Tablets e celulares (e qualquer tela baixa deitada): as salas viram uma faixa
+   horizontal acima da galeria, que passa a ocupar a largura toda. */
+@media (max-width:1100px),(orientation:landscape) and (max-height:560px){
+ .museum-layout{display:flex;flex-direction:column;margin:0 2%}
+ .rooms-nav{flex-direction:row;align-items:center;overflow-x:auto;padding:8px 10px;gap:8px;scrollbar-width:thin}
+ .rooms-nav>.eyebrow,.rooms-nav .roommap-button{display:none}
+ #rooms-list{display:flex;flex-direction:row;gap:6px}
+ .room-button{width:auto;min-width:150px;flex-shrink:0;padding:8px 10px}
+ .gallery{height:min(80dvh,760px)}
+ .gallery-label{display:none}
+ .scene-tools{top:8px;left:8px;right:8px;max-width:none;justify-content:space-between}
+ .view-caption{top:60px;left:8px;bottom:auto;padding:6px 10px;max-width:min(360px,calc(100% - 130px))}
+ .mobile-move{top:60px;right:8px;bottom:auto}
+ .interact-prompt{bottom:24px}
+}
+@media (pointer:coarse) and (max-width:1100px){.interact-prompt{bottom:150px}}
+/* Celular deitado: a galeria ocupa a tela inteira e a interface fica compacta. */
+@media (orientation:landscape) and (max-height:560px){
+ .gallery{height:100dvh}
+ .view-caption .route-hint,.view-caption .route,.tour-progress{display:none}
+ .view-caption,.mobile-move{top:50px}
+ .camera-modes button{padding:4px 8px;min-height:32px;font-size:11px}
+ .scene-tools .tool-button{min-height:34px;min-width:34px;padding:4px 8px}
+ .scene-tools .tool-button.wide{display:none}
+ .joystick{width:96px;height:96px}.joystick-knob{width:42px;height:42px;margin:-21px 0 0 -21px}
+ .touch-actions button{width:50px;height:50px}.touch-actions #interact-button{width:62px;height:62px}
+ .interact-prompt{bottom:16px}
+ .onboarding{max-height:calc(100dvh - 70px);overflow:auto}
+}
+@media (orientation:landscape) and (max-height:560px) and (pointer:coarse){.interact-prompt{bottom:104px}}
+/* Áreas seguras de aparelhos com recorte na tela. */
+.touch-controls{padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right));padding-bottom:max(18px,env(safe-area-inset-bottom))}
+.scene-tools{padding-right:env(safe-area-inset-right)}
+/* TV e telas grandes: interface maior para ver de longe e foco bem visível. */
+@media (min-width:1600px){
+ .gallery{height:min(86vh,1200px)}
+ .scene-tools,.view-caption,.interact-prompt,.tour-progress,.gallery-label,.onboarding,.transition-veil>div,.toast,.audio-dock{zoom:1.3}
+ dialog{zoom:1.15}
+ :focus-visible{outline-width:4px;outline-offset:4px}
+}
+@media (min-width:2400px){
+ .scene-tools,.view-caption,.interact-prompt,.tour-progress,.gallery-label,.onboarding,.transition-veil>div,.toast,.audio-dock{zoom:1.8}
+ dialog{zoom:1.6}
+ body{font-size:20px}
+}
+/* Com controle de video game: foco grande e dica do botão A. */
+html.gamepad :focus-visible,html.gamepad :focus{outline:4px solid #d4b879!important;outline-offset:4px}
+html.gamepad .touch-controls{display:none!important}
