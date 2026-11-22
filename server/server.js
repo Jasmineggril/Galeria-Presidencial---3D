@@ -260,7 +260,8 @@ const server = http.createServer(async (req, res) => {
         });
         // TODO: enviar resetToken por e-mail via provedor configurado.
       }
-      sendJson(req, res, 200, { ok: true, message: 'Se o e-mail existir, as instruções foram enviadas.' });
+      // Resposta uniforme (não revela se o e-mail existe) e honesta: o envio ainda não está configurado.
+      sendJson(req, res, 200, { ok: true, emailDelivery: false, message: 'Solicitação registrada. O envio de e-mail ainda não está configurado neste servidor; procure a equipe do projeto para concluir a redefinição.' });
       return;
     }
 

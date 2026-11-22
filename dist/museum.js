@@ -7,67 +7,124 @@ import {getBustReference} from './bustos-referencias/bustos.js';
 import {AudioGuide} from './recorded-narrator.js';
 import {createQuiz} from './model.js';
 import {AVATAR_OPTIONS,loadAvatar,saveAvatar,clearAvatar,normalizeAvatar,renderAvatarPreview,avatarSummary} from './avatar.js';
-import {markVisited,saveQuizResult} from './progress.js';
-import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,resetBust,showXRNarration,applyVisitorAvatar} from './scene.js';
-import {loadProgress,saveProgress} from './progress.js';
+import {buildAvatar} from './avatar-model.js';
+import {markVisited,saveQuizResult,loadProgress,saveProgress,loadRemoteProgress} from './progress.js';
+import {isGuestMode,currentAccountLabel,signUp,signIn,signOut,requestPasswordReset,loadSession,backendConfig} from './account.js';
+import {validateSignIn,validateSignUp,validateEmail} from './forms.js';
+import {CAMERA_LABELS,nextMode} from './camera-rig.js';
+import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState} from './scene.js';
+
 const $=id=>document.getElementById(id);const progressState=loadProgress();const visited=new Set(progressState.visited||[]);
-let recordings={};let detailAvatar=null,bustReferenceRequest=0;let currentAvatar=loadAvatar();
-function avatarColors(a){const skin=AVATAR_OPTIONS.skinTones.find(x=>x.id===a.skinTone)?.color||'#c99a73';const outfit=AVATAR_OPTIONS.outfitColors.find(x=>x.id===a.outfitColor)?.color||'#233e34';return {skin,outfit,shoes:'#3a2a1a'};}
+const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
+const reducedMotion=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+let recordings={};let detailAvatar=null,bustReferenceRequest=0;let currentAvatar=loadAvatar();let savedAvatar=currentAvatar;
 const recordingsReady=fetch('assets/audio/manifest.json').then(r=>{if(!r.ok)throw Error('Manifest unavailable');return r.json();}).then(d=>{recordings=d.recordings||{};renderCollection();}).catch(()=>{});
 let detailRequest=0;
-let activeRoom=1,ready=false,entered=false,current=null,viewIndex=-1,toastTimer,loadTimeout,quiz=createQuiz(GENERAL_QUESTIONS),quizLabel='Revisão geral';
-const find=id=>CATALOG.find(p=>p.id===id),room=id=>ROOMS.find(r=>r.id===id),normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+let activeRoom=1,ready=false,entered=false,current=null,viewIndex=-1,toastTimer,loadTimeout,quiz=createQuiz(GENERAL_QUESTIONS),quizLabel='Revisão geral',travelling=false;
+const find=id=>CATALOG.find(p=>p.id===id),room=id=>ROOMS.find(r=>r.id===id),normalize=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-const bustReferencePanel=el('section',undefined,'bust-reference-panel');
-bustReferencePanel.setAttribute('aria-labelledby','bust-reference-heading');
-const bustReferenceLabel=el('span','REFERÊNCIA VISUAL 2D · CONCEITO GERADO POR IA','eyebrow');
+const pad2=n=>String(n).padStart(2,'0');
+
+// Conceito 2D gerado por IA: fica em uma área de desenvolvimento recolhida, não na sala.
+const bustReferencePanel=el('details',undefined,'bust-reference-panel');
+const bustReferenceSummary=el('summary','Área de desenvolvimento · conceito 2D gerado por IA');
 const bustReferenceHeading=el('h3','Conceito visual de um busto');
 bustReferenceHeading.id='bust-reference-heading';
-const bustReferenceStatus=el('p','A referência visual ainda não foi carregada.','bust-reference-status');
+const bustReferenceStatus=el('p','Abra esta área para carregar o conceito visual.','bust-reference-status');
 bustReferenceStatus.id='bust-reference-status';bustReferenceStatus.setAttribute('role','status');
 const bustReferenceDisplay=el('div',undefined,'bust-reference-display');
 bustReferenceDisplay.id='bust-reference-display';
-const bustReferenceNote=el('p','Imagem conceitual 2D. Não é fotografia histórica, modelo 3D nem textura facial pronta.','bust-reference-note');
-bustReferencePanel.append(bustReferenceLabel,bustReferenceHeading,bustReferenceStatus,bustReferenceDisplay,bustReferenceNote);
-$('detail-facts').after(bustReferencePanel);
+const bustReferenceNote=el('p','Conceito 2D de apoio ao desenvolvimento dos bustos. Não é fotografia histórica, modelo 3D nem textura facial, e não aparece na sala.','bust-reference-note');
+bustReferencePanel.append(bustReferenceSummary,bustReferenceHeading,bustReferenceStatus,bustReferenceDisplay,bustReferenceNote);
+document.querySelector('.model-comparison').after(bustReferencePanel);
+bustReferencePanel.addEventListener('toggle',()=>{if(bustReferencePanel.open&&current)renderBustReference(current);});
 const link=(text,href)=>{const a=el('a',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;};
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
-function members(id){return CATALOG.filter(p=>p.room===id).map((p,i)=>{const left=i%2===0,z=2-Math.floor(i/2)*3;return {...p,era:room(id).title,image:p.image||'assets/studies/'+p.id+'.webp',model:'url(assets/busts/'+p.id+'.glb)',position:[left?-8.72:8.72,2.55,z],rotation:left?90:-90,view:[left?-4.7:4.7,0,z],heading:left?90:-90,milestone:p.years,detail:p.regime+' · '+p.accession};});}
+function members(id){return CATALOG.filter(p=>p.room===id).map(p=>({...p,era:room(id).title,image:p.image||'assets/studies/'+p.id+'.webp',milestone:p.years,detail:p.regime+' · '+p.accession}));}
 registerCatalogBusts(CATALOG);
 function progress(){ $('visited-count').textContent=visited.size+' de '+CATALOG.length;document.querySelectorAll('[data-record]').forEach(n=>{n.dataset.visited=String(visited.has(n.dataset.record));}); }
-function optionGroup(container,labelText,group,field,selected){
-  const wrapper=document.createElement('div');wrapper.className='option-group-wrapper';
-  const label=document.createElement('span');label.textContent=labelText;label.className='eyebrow';wrapper.append(label);
-  const groupEl=document.createElement('div');groupEl.className='option-group';
-  AVATAR_OPTIONS[group].forEach(option=>{
-    const chip=document.createElement('button');chip.type='button';chip.className='option-chip'+(option.id===selected?' active':'');chip.textContent=option.label;chip.dataset.value=option.id;
-    chip.onclick=()=>{currentAvatar[field]=option.id;refreshAvatarForm();};
-    groupEl.append(chip);
-  });
-  wrapper.append(groupEl);container.append(wrapper);
+
+/* ---------------- personagem */
+let preview=null;
+function startPreview(){
+ const box=$('avatar-preview');stopPreview();
+ const T=window.AFRAME?.THREE;const canvas=document.createElement('canvas');
+ let gl=null;try{gl=T&&(canvas.getContext('webgl2')||canvas.getContext('webgl'));}catch{}
+ if(!T||!gl){renderAvatarPreview(box,currentAvatar);return;}
+ box.replaceChildren(canvas);
+ const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true,alpha:true});renderer.outputColorSpace=T.SRGBColorSpace;renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+ const scene3=new T.Scene();scene3.add(new T.HemisphereLight('#fff6e4','#5a5040',1.2));const key=new T.DirectionalLight('#ffe8c8',1.6);key.position.set(1.5,3,-3);scene3.add(key);const rim=new T.DirectionalLight('#cfe3da',.6);rim.position.set(-2,2,2);scene3.add(rim);
+ const floor=new T.Mesh(new T.CircleGeometry(.75,40),new T.MeshStandardMaterial({color:'#d8ccb0',roughness:.9}));floor.rotation.x=-Math.PI/2;scene3.add(floor);
+ const cam=new T.PerspectiveCamera(32,1,.1,20);cam.position.set(0,1.25,-3.6);cam.lookAt(0,.86,0);
+ preview={renderer,scene:scene3,cam,model:null,angle:Math.PI*0.12,raf:0,last:performance.now(),floor};
+ const resize=()=>{const w=box.clientWidth||300,h=box.clientHeight||380;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();};
+ preview.resize=resize;resize();refreshPreviewModel();
+ const loop=now=>{if(!preview)return;const dt=Math.min(.05,(now-preview.last)/1000);preview.last=now;if(!reducedMotion)preview.angle+=dt*.35;if(preview.model){preview.model.group.rotation.y=preview.angle;preview.model.update(dt,0);}renderer.render(scene3,cam);preview.raf=requestAnimationFrame(loop);};
+ preview.raf=requestAnimationFrame(loop);
+}
+function refreshPreviewModel(){if(!preview){renderAvatarPreview($('avatar-preview'),currentAvatar);return;}if(preview.model){preview.scene.remove(preview.model.group);preview.model.dispose();}preview.model=buildAvatar(window.AFRAME.THREE,currentAvatar);preview.scene.add(preview.model.group);}
+function stopPreview(){if(!preview)return;cancelAnimationFrame(preview.raf);preview.model?.dispose();preview.floor.geometry.dispose();preview.floor.material.dispose();preview.renderer.dispose();preview.renderer.forceContextLoss?.();preview=null;}
+function optionGroup(container,labelText,group,field){
+ const fs=el('fieldset',undefined,'option-group-wrapper');fs.append(el('legend',labelText));
+ const groupEl=el('div',undefined,'option-group');
+ AVATAR_OPTIONS[group].forEach(option=>{
+  const chip=el('button',undefined,'option-chip'+(option.id===currentAvatar[field]?' active':''));chip.type='button';chip.dataset.value=option.id;chip.setAttribute('aria-pressed',String(option.id===currentAvatar[field]));
+  if(option.color){const sw=el('span',undefined,'swatch');sw.style.background=option.color;chip.append(sw);}
+  chip.append(document.createTextNode(option.label));
+  chip.onclick=()=>{currentAvatar[field]=option.id;groupEl.querySelectorAll('.option-chip').forEach(c=>{const on=c.dataset.value===option.id;c.classList.toggle('active',on);c.setAttribute('aria-pressed',String(on));});refreshAvatarPreview();};
+  groupEl.append(chip);
+ });
+ fs.append(groupEl);container.append(fs);
 }
 function buildAvatarForm(){
-  const form=$('avatar-form');form.replaceChildren();
-  const name=document.createElement('label');name.textContent='Nome de exibição';const input=document.createElement('input');input.type='text';input.value=currentAvatar.displayName;input.maxLength=24;input.oninput=()=>{currentAvatar.displayName=input.value;};name.append(input);form.append(name);
-  optionGroup(form,'Tom de pele','skinTones','skinTone',currentAvatar.skinTone);
-  optionGroup(form,'Penteado','hairStyles','hairStyle',currentAvatar.hairStyle);
-  optionGroup(form,'Cor do cabelo','hairColors','hairColor',currentAvatar.hairColor);
-  optionGroup(form,'Roupa','outfits','outfit',currentAvatar.outfit);
-  optionGroup(form,'Cor da roupa','outfitColors','outfitColor',currentAvatar.outfitColor);
-  optionGroup(form,'Calçado','shoes','shoes',currentAvatar.shoes);
-  optionGroup(form,'Acessório','accessories','accessory',currentAvatar.accessory);
-  refreshAvatarPreview();
+ const form=$('avatar-form');form.replaceChildren();
+ const name=el('label','Nome de exibição');const input=el('input');input.type='text';input.value=currentAvatar.displayName;input.maxLength=24;input.autocomplete='nickname';input.oninput=()=>{currentAvatar.displayName=input.value;refreshAvatarStatus();};name.append(input);form.append(name);
+ optionGroup(form,'Tom de pele','skinTones','skinTone');
+ optionGroup(form,'Penteado','hairStyles','hairStyle');
+ optionGroup(form,'Cor do cabelo','hairColors','hairColor');
+ optionGroup(form,'Roupa','outfits','outfit');
+ optionGroup(form,'Cor da roupa','outfitColors','outfitColor');
+ optionGroup(form,'Calçado','shoes','shoes');
+ optionGroup(form,'Acessório','accessories','accessory');
+ refreshAvatarStatus();
 }
-function refreshAvatarForm(){buildAvatarForm();}
-function refreshAvatarPreview(){renderAvatarPreview($('avatar-preview'),currentAvatar);$('avatar-status').textContent=avatarSummary(currentAvatar);}
-function openAvatar(){currentAvatar=loadAvatar();buildAvatarForm();openDialog($('avatar-dialog'));}
-function openAccount(){
-  const mode=$('account-mode');mode.textContent=currentAccountLabel()+' · '+(isGuestMode()?'Sem backend configurado: modo convidado.':'Backend configurado.');
-  $('account-status').textContent=isGuestMode()?'Cadastro e login reais requerem backend. O progresso local do convidado permanece neste dispositivo.':'Informe e-mail e senha para entrar ou cadastrar.';
-  openDialog($('account-dialog'));
+function refreshAvatarStatus(){$('avatar-status').textContent=avatarSummary(currentAvatar);}
+function refreshAvatarPreview(){refreshAvatarStatus();refreshPreviewModel();}
+function openAvatar(){currentAvatar={...loadAvatar()};buildAvatarForm();$('avatar-storage').textContent=loadSession()&&!isGuestMode()?'Conta conectada: a aparência é salva neste dispositivo e sincronizada com sua conta.':'Modo convidado: a aparência fica salva somente neste navegador.';openDialog($('avatar-dialog'));startPreview();}
+$('avatar-turn-left').onclick=()=>{if(preview)preview.angle-=.6;};$('avatar-turn-right').onclick=()=>{if(preview)preview.angle+=.6;};
+
+/* ---------------- conta */
+function setTab(name){
+ document.querySelectorAll('.account-tabs [role=tab]').forEach(t=>{const on=t.dataset.tab===name;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;});
+ document.querySelectorAll('.account-panel').forEach(p=>p.hidden=p.id!=='panel-'+name);
 }
-function openDialog(d){document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==d)x.close();});setMovement(false);if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});if(!d.open)d.showModal();}
-for(const d of document.querySelectorAll('dialog')){d.querySelector('[data-close]').onclick=()=>d.close();d.addEventListener('close',()=>{detailAvatar?.destroy();detailAvatar=null;narrator.stop();if(d.id==='detail-dialog'){bustReferenceRequest++;bustReferenceDisplay.replaceChildren();bustReferenceStatus.textContent='A referência visual ainda não foi carregada.';}if(entered)setMovement(true);});d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}});}
+function openAccount(tab){
+ const configured=!isGuestMode(),session=loadSession(),recovery=configured&&!!backendConfig().passwordRecovery;
+ $('account-mode').textContent=session&&configured?'Conectado como '+currentAccountLabel()+'.':configured?'Servidor de contas conectado.':'Esta publicação não tem servidor de contas configurado: a visita funciona como convidado.';
+ $('tab-profile').hidden=!(session&&configured);
+ for(const id of ['signin-form','signup-form']){const f=$(id);f.querySelectorAll('input,button[type=submit]').forEach(x=>x.disabled=!configured);f.querySelector('.form-status').textContent=configured?'':'Indisponível nesta publicação: não há servidor de contas configurado.';}
+ $('recover-form').querySelectorAll('input,button[type=submit]').forEach(x=>x.disabled=!recovery);
+ $('recover-note').textContent=recovery?'Informe o e-mail da conta. Se ele estiver cadastrado, o servidor enviará as instruções.':'A recuperação por e-mail ainda não está configurada neste servidor. Procure a equipe do projeto para redefinir a senha.';
+ if(session&&configured){$('profile-name').textContent=session.user?.user_metadata?.display_name||'—';$('profile-email').textContent=session.user?.email||'—';$('profile-avatar').textContent=avatarSummary(loadAvatar());}
+ setTab(tab||(session&&configured?'profile':'guest'));openDialog($('account-dialog'));
+}
+document.querySelectorAll('.account-tabs [role=tab]').forEach(t=>{t.onclick=()=>setTab(t.dataset.tab);t.onkeydown=e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;const tabs=[...document.querySelectorAll('.account-tabs [role=tab]:not([hidden])')];const i=tabs.indexOf(t);const n=tabs[(i+(e.key==='ArrowRight'?1:tabs.length-1))%tabs.length];n.focus();setTab(n.dataset.tab);};});
+document.querySelectorAll('.toggle-password').forEach(b=>b.onclick=()=>{const input=$(b.getAttribute('aria-controls'));const show=input.type==='password';input.type=show?'text':'password';b.textContent=show?'Ocultar':'Mostrar';b.setAttribute('aria-pressed',String(show));});
+function showErrors(form,errors){form.querySelectorAll('.field-error').forEach(s=>s.textContent='');form.querySelectorAll('input').forEach(i=>i.removeAttribute('aria-invalid'));let first=null;for(const [field,msg] of Object.entries(errors)){const input=form.querySelector(`[name=${field}]`);const slot=input&&$(input.id+'-error');if(slot)slot.textContent=msg;if(input){input.setAttribute('aria-invalid','true');first||=input;}}first?.focus();return !first;}
+async function submitWith(form,run){const btn=form.querySelector('button[type=submit]'),status=form.querySelector('.form-status');const label=btn.textContent;btn.disabled=true;btn.textContent='Aguarde…';form.setAttribute('aria-busy','true');status.textContent='Enviando…';status.className='form-status';try{const r=await run();status.textContent=r.message;status.className='form-status '+(r.ok?'ok':'error');return r;}catch(e){status.textContent='Não foi possível contatar o servidor. Verifique a conexão e tente novamente.';status.className='form-status error';return {ok:false};}finally{btn.disabled=isGuestMode();btn.textContent=label;form.removeAttribute('aria-busy');}}
+$('signin-form').onsubmit=async e=>{e.preventDefault();const f=e.target,data={email:f.email.value,password:f.password.value};if(!showErrors(f,validateSignIn(data)))return;const r=await submitWith(f,async()=>{const res=await signIn(data);return res.ok?{ok:true,message:'Login realizado. Bem-vindo de volta!'}:res;});if(r.ok){await syncAfterLogin();setTimeout(()=>openAccount('profile'),600);}};
+$('signup-form').onsubmit=async e=>{e.preventDefault();const f=e.target,data={name:f.name.value.trim(),email:f.email.value,password:f.password.value};if(!showErrors(f,validateSignUp(data)))return;const r=await submitWith(f,async()=>{const res=await signUp(data);return res.ok?{ok:true,message:'Conta criada e conectada.'}:res;});if(r.ok){await syncAfterLogin();setTimeout(()=>openAccount('profile'),600);}};
+$('recover-form').onsubmit=async e=>{e.preventDefault();const f=e.target,data={email:f.email.value};const err=validateEmail(data.email);if(!showErrors(f,err?{email:err}:{}))return;await submitWith(f,()=>requestPasswordReset(data.email));};
+$('account-signout').onclick=async()=>{await signOut();$('profile-status').textContent='Sessão encerrada. A visita continua como convidado.';setTimeout(()=>openAccount('guest'),700);};
+$('guest-continue').onclick=()=>{$('account-dialog').close();if(ready)startVisit(!entered);};
+$('guest-avatar').onclick=()=>openAvatar();$('profile-avatar-edit').onclick=()=>openAvatar();
+async function syncAfterLogin(){const remote=await loadRemoteProgress();if(remote?.avatar){savedAvatar=saveAvatar(remote.avatar);applyVisitorAvatar(savedAvatar);}if(remote?.visited)remote.visited.forEach(v=>visited.add(v));progress();}
+
+function openDialog(d){document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==d)x.close();});setMovement(false);setJoystick(0,0);if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});d._cleaned=false;if(!d.open)d.showModal();}
+// A limpeza roda uma única vez por fechamento: pelo evento `close` e também logo após
+// close()/Esc, pois alguns navegadores só disparam `close` quando a página é desenhada.
+for(const d of document.querySelectorAll('dialog')){const nativeClose=d.close.bind(d);const cleanup=()=>{if(d._cleaned||d.open)return;d._cleaned=true;afterClose(d);};d.close=v=>{nativeClose(v);cleanup();};d.querySelector('[data-close]').onclick=()=>d.close();d.addEventListener('close',cleanup);d.addEventListener('cancel',()=>setTimeout(cleanup,0));d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}});}
+function afterClose(d){{if(d.id==='detail-dialog'){detailAvatar?.destroy();detailAvatar=null;narrator.stop();bustReferenceRequest++;bustReferenceDisplay.replaceChildren();bustReferencePanel.open=false;bustReferenceStatus.textContent='Abra esta área para carregar o conceito visual.';}if(d.id==='avatar-dialog')stopPreview();if(entered&&!document.querySelector('dialog[open]')&&!travelling){setMovement(true);$('scene-container').focus({preventScroll:true});}}}
 const narrator=new AudioGuide({onChange:s=>{
  detailAvatar?.setState(s.state);
  $('narrate-pause').disabled=s.state!=='playing';$('narrate-play').disabled=['playing','loading'].includes(s.state);$('narrate-play').textContent=s.state==='paused'?'▶ Continuar':'▶ Ouvir minha história';
@@ -78,15 +135,44 @@ const narrator=new AudioGuide({onChange:s=>{
  $('dock-caption').textContent=(current?.name||'')+' · '+s.caption;
  if(isXR()&&current&&['playing','paused'].includes(s.state))showXRNarration({...current,era:room(current.room).title},s.caption,{pause:()=>narrator.pause(),play:()=>narrator.play(),back:()=>{narrator.stop();showXRDetail(members(activeRoom).find(p=>p.id===current.id),members(activeRoom).findIndex(p=>p.id===current.id));}});
 }});
-function renderRooms(){
- $('rooms-list').replaceChildren();ROOMS.forEach(r=>{const b=el('button',undefined,'room-button'+(r.id===activeRoom?' active':''));b.setAttribute('aria-label','Sala '+r.id+' — '+r.title);b.setAttribute('aria-pressed',String(r.id===activeRoom));b.append(el('b',String(r.id).padStart(2,'0')),el('strong',r.title),el('small',r.years));b.onclick=()=>changeRoom(r.id);$('rooms-list').append(b);});
- const r=room(activeRoom);$('room-title').textContent=r.title;$('room-dates').textContent=r.years+' · '+members(activeRoom).length+' PRESIDENTES';$('room-description').textContent=r.description+(activeRoom===4?' A ficha de Vargas também aparece no filtro desta sala para contextualizar seu retorno em 1951.':activeRoom===5?' A ficha de Mazzilli também aparece no filtro desta sala pela interinidade de 1964.':'');$('room-label').textContent='SALA '+String(activeRoom).padStart(2,'0');$('current-location').textContent=r.title;
+
+/* ---------------- salas, percurso e câmera */
+function renderRoute(zone){
+ const route=$('route');route.replaceChildren();ROOMS.forEach(r=>{const li=el('li',pad2(r.id));li.title=r.title;if(r.id===activeRoom){li.className='current';li.setAttribute('aria-current','step');}else if(r.id<activeRoom)li.className='done';route.append(li);});
+ const hints={hall:activeRoom<6?'Siga até o fundo: escada ↓ ou elevador para a Sala '+pad2(activeRoom+1):'Última sala · a porta do fundo volta à entrada',stairs:'Descendo para a Sala '+pad2(activeRoom+1),landing:'Patamar · porta da Sala '+pad2(activeRoom+1)+' à frente, escada ↑ atrás'};
+ $('route-hint').textContent=hints[zone||'hall']||'';
 }
-function changeRoom(id,filter=true){if(!room(id))return;detailRequest++;narrator.stop();document.querySelectorAll('dialog[open]').forEach(d=>d.close());activeRoom=id;viewIndex=-1;renderRooms();if(ready){switchRoom(members(id),{...room(id),name:room(id).title});if(entered)setMovement(true);applyVisitorAvatar(avatarColors(currentAvatar));$('gallery-status').textContent='GALERIA 3D · SALA '+String(id).padStart(2,'0');}if(filter){$('search').value='';$('room-filter').value=String(id);renderCollection();} }
-function startVisit(tutorial=true){if(!ready){$('collection').scrollIntoView({behavior:'smooth'});return;}entered=true;$('entry-overlay').hidden=true;$('scene-tools').hidden=false;$('mobile-move').hidden=false;$('mobile-pad').hidden=false;$('onboarding').hidden=!tutorial;setMovement(true);}
+function renderRooms(){
+ $('rooms-list').replaceChildren();ROOMS.forEach(r=>{const b=el('button',undefined,'room-button'+(r.id===activeRoom?' active':''));b.setAttribute('aria-label','Sala '+r.id+' — '+r.title);b.setAttribute('aria-pressed',String(r.id===activeRoom));b.append(el('b',pad2(r.id)),el('strong',r.title),el('small',r.years));b.onclick=()=>changeRoom(r.id);$('rooms-list').append(b);});
+ const r=room(activeRoom);$('room-title').textContent=r.title;$('room-dates').textContent=r.years+' · '+members(activeRoom).length+' PRESIDENTES';$('room-description').textContent=r.description+(activeRoom===4?' A ficha de Vargas também aparece no filtro desta sala para contextualizar seu retorno em 1951.':activeRoom===5?' A ficha de Mazzilli também aparece no filtro desta sala pela interinidade de 1964.':'');$('room-label').textContent='SALA '+pad2(activeRoom);$('current-location').textContent=r.title;renderRoute('hall');
+}
+function changeRoom(id,filter=true,arrival='entry'){if(!room(id))return;detailRequest++;narrator.stop();document.querySelectorAll('dialog[open]').forEach(d=>d.close());activeRoom=id;viewIndex=-1;renderRooms();if(ready){switchRoom(members(id),{...room(id),name:room(id).title},{arrival});if(entered&&!travelling)setMovement(true);$('gallery-status').textContent='GALERIA 3D · SALA '+pad2(id);}if(filter){$('search').value='';$('room-filter').value=String(id);renderCollection();} }
+async function travel({room:to,arrival,via}){
+ if(travelling||!room(to))return;travelling=true;narrator.stop();setMovement(false);setJoystick(0,0);
+ const r=room(to),veil=$('transition-veil');
+ $('veil-kind').textContent=via==='elevator'?'ELEVADOR ACESSÍVEL':via==='stairs-up'?'SUBINDO A ESCADA':'DESCENDO PARA O PRÓXIMO NÍVEL';
+ $('veil-title').textContent='Sala '+pad2(to)+' · '+r.title;$('veil-note').textContent=r.years+' · carregando a sala…';
+ veil.hidden=false;veil.classList.remove('out');
+ await new Promise(res=>setTimeout(res,reducedMotion?60:420));
+ changeRoom(to,true,arrival);
+ await new Promise(res=>setTimeout(res,reducedMotion?60:380));
+ veil.classList.add('out');setTimeout(()=>{veil.hidden=true;},reducedMotion?0:320);
+ travelling=false;if(entered)setMovement(true);$('scene-container').focus({preventScroll:true});
+ toast(arrival==='landing'?'Você voltou ao patamar da Sala '+pad2(to)+'. A escada sobe para o salão.':'Você chegou à Sala '+pad2(to)+' · '+r.title+'.');
+}
+function applyMode(mode){const m=setCameraMode(mode);store.set('gp.camera',m);document.querySelectorAll('[data-camera]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.camera===m)));$('camera-cycle').textContent=m==='first'?'1ª':m==='third'?'3ª':'ALTO';$('camera-cycle').setAttribute('aria-label','Câmera: '+CAMERA_LABELS[m]+'. Tocar para trocar');if(entered)toast('Câmera: '+CAMERA_LABELS[m]+(m==='iso'?' · clique no chão para caminhar':''));}
+document.querySelectorAll('[data-camera]').forEach(b=>b.onclick=()=>applyMode(b.dataset.camera));
+$('camera-cycle').onclick=()=>applyMode(nextMode(getCameraMode()));
+let quality=store.get('gp.quality')||(matchMedia('(pointer: coarse)').matches?'baixa':'alta');
+function applyQuality(q){quality=setQuality(q);store.set('gp.quality',quality);$('quality-button').textContent='Qualidade: '+quality;}
+$('quality-button').onclick=()=>applyQuality(quality==='alta'?'baixa':'alta');
+
+function startVisit(tutorial=true){if(!ready){$('collection').scrollIntoView({behavior:'smooth'});return;}entered=true;$('entry-overlay').hidden=true;$('scene-tools').hidden=false;$('mobile-move').hidden=false;$('touch-controls').hidden=false;$('onboarding').hidden=!tutorial;setMovement(true);$('scene-container').focus({preventScroll:true});}
+function leaveToLobby(){narrator.stop();entered=false;setMovement(false);setJoystick(0,0);$('interact-prompt').hidden=true;$('touch-controls').hidden=true;$('mobile-move').hidden=true;$('scene-tools').hidden=true;$('onboarding').hidden=true;if(activeRoom!==1)changeRoom(1);else goHome();$('entry-overlay').hidden=false;$('enter-button').focus();}
+function finishTour(){info('Você concluiu o percurso.',root=>{root.append(el('p','Você percorreu as seis salas da República. Revise o que viu no quiz geral ou volte à entrada para recomeçar.'),el('p',visited.size+' de '+CATALOG.length+' fichas abertas nesta visita.'));const a=el('div',undefined,'narration-controls');const q=el('button','Revisão geral →','primary');q.onclick=()=>startQuiz('all');const back=el('button','Voltar à entrada do museu');back.onclick=()=>{$('info-dialog').close();travel({room:1,arrival:'entry',via:'elevator'});};a.append(q,back);root.append(a);});}
 function observe(p){narrator.stop();if(p.room!==activeRoom)changeRoom(p.room);if(ready){startVisit(false);goTo(p.id);document.querySelector('.gallery').scrollIntoView({behavior:'smooth'});}else{openDetail(p.id);toast('A sala 3D está indisponível neste dispositivo. A ficha e a narração continuam acessíveis.');}}
 function renderCollection(){const term=normalize($('search').value.trim()),filter=$('room-filter').value;const matches=CATALOG.filter(p=>(filter==='all'||String(p.room)===filter||p.relatedRooms?.some(r=>String(r)===filter))&&normalize(p.name+' '+p.summary+' '+room(p.room).title).includes(term));$('collection-grid').replaceChildren();
- matches.forEach(p=>{const article=el('article',undefined,'collection-card');article.dataset.record=p.id;article.append(el('span','SALA '+String(p.room).padStart(2,'0')+' / '+room(p.room).title,'card-num'));const image=el('img');image.src=p.image||'assets/studies/'+p.id+'.webp';image.alt=p.image?'Retrato histórico de '+p.name:'Prévia do busto 3D estilizado e provisório de '+p.name;image.loading='lazy';image.width=480;image.height=600;image.className='card-photo';article.append(image,el('span',p.image?'RETRATO HISTÓRICO · FONTE PÚBLICA':'ESTUDO ESCULTÓRICO PROVISÓRIO','model-tag'),el('h3',p.name),el('p',p.years,'years'),el('p',p.regime,'era'));const read=el('button','▶ Conhecer e ouvir sua história','card-button');read.setAttribute('aria-label','Conhecer '+p.name);read.onclick=()=>openDetail(p.id);const see=el('button','Observar o busto na sala ↗','card-button');see.onclick=()=>observe(p);article.append(el('p',recordings[p.id]?'Áudio ElevenLabs disponível':'Narração pela voz do navegador','audio-origin'),read,see);$('collection-grid').append(article);});
+ matches.forEach(p=>{const article=el('article',undefined,'collection-card');article.dataset.record=p.id;article.append(el('span','SALA '+pad2(p.room)+' / '+room(p.room).title,'card-num'));const image=el('img');image.src=p.image||'assets/studies/'+p.id+'.webp';image.alt=p.image?'Retrato histórico de '+p.name:'Prévia do busto 3D estilizado e provisório de '+p.name;image.loading='lazy';image.width=480;image.height=600;image.className='card-photo';article.append(image,el('span',p.image?'RETRATO HISTÓRICO · FONTE PÚBLICA':'ESTUDO ESCULTÓRICO PROVISÓRIO','model-tag'),el('h3',p.name),el('p',p.years,'years'),el('p',p.regime,'era'));const read=el('button','▶ Conhecer e ouvir sua história','card-button');read.setAttribute('aria-label','Conhecer '+p.name);read.onclick=()=>openDetail(p.id);const see=el('button','Observar o busto na sala ↗','card-button');see.onclick=()=>observe(p);article.append(el('p',recordings[p.id]?'Áudio ElevenLabs disponível':'Narração pela voz do navegador','audio-origin'),read,see);$('collection-grid').append(article);});
  $('record-count').textContent=matches.length+' de '+CATALOG.length+' presidentes no acervo · '+Object.keys(recordings).length+' narrações ElevenLabs';$('empty-state').hidden=!!matches.length;progress();
 }
 async function renderBustReference(p){
@@ -96,18 +182,18 @@ async function renderBustReference(p){
   const {president,canvas}=await getBustReference(p.id);
   if(request!==bustReferenceRequest||!$('detail-dialog').open||current?.id!==p.id)return;
   canvas.className='bust-reference-canvas';bustReferenceDisplay.replaceChildren(canvas);
-  bustReferenceStatus.textContent='Referência visual de '+president.name+' carregada.';
+  bustReferenceStatus.textContent='Conceito visual de '+president.name+' carregado.';
  }catch(error){
   if(request!==bustReferenceRequest)return;
-  bustReferenceStatus.textContent='Não foi possível carregar a referência visual 2D de '+p.name+'. A ficha e o modelo 3D continuam disponíveis.';
+  bustReferenceStatus.textContent='Não foi possível carregar o conceito visual 2D de '+p.name+'. A ficha e o busto continuam disponíveis.';
   console.error('Falha ao carregar referência visual 2D para '+p.id+':',error);
  }
 }
-async function openDetail(id){const request=++detailRequest;await recordingsReady;if(request!==detailRequest)return;const p=find(id);if(!p)return;current=p;visited.add(id);progress();markVisited(id);saveProgress({...progressState,visited:[...visited]});narrator.stop();if(isXR()){if(activeRoom!==p.room)changeRoom(p.room,false);const m=members(p.room);showXRDetail(m.find(x=>x.id===id),m.findIndex(x=>x.id===id));return;}
- $('detail-image').src=p.image||'assets/studies/'+p.id+'.webp';$('detail-image').alt=p.image?'Retrato de '+p.name:'Prévia do busto estilizado provisório de '+p.name;$('detail-era').textContent=room(p.room).title;$('detail-name').textContent=p.name;$('detail-years').textContent=p.years;const credit=p.portraitCredit;$('portrait-credit').replaceChildren();if(credit){$('portrait-credit').append(document.createTextNode('Imagem: '+credit.artist+' · '+credit.license+' · '),link('Origem e licença ↗',credit.page));} $('comparison-image').src='assets/studies/'+p.id+'.webp';$('comparison-image').alt='Estudo 3D provisório de '+p.name+' para comparar com o retrato histórico';$('detail-facts').textContent=p.regime+' · '+p.accession;$('detail-summary').textContent=p.summary;if(p.id==='lula')$('detail-summary').append(document.createTextNode(' '),link('Ver Lula animado e ouvir a narração ↗','lula-piloto.html'));$('detail-milestone').textContent='Contexto e fontes';$('detail-context').textContent='O acervo reúne 36 presidentes individuais, incluindo interinos, sem contar substituições ocasionais em viagens. Retornos ao cargo estão reunidos na mesma ficha. As esculturas são estudos estilizados, sem fidelidade facial garantida.';$('detail-source').href=p.source;if(p.sourceAccessed)$('detail-source').title='Fonte consultada em '+p.sourceAccessed+'. '+ (p.sourceUse||'');$('detail-source').textContent='Consultar '+p.sourceName+' ↗';$('detail-index').textContent=(CATALOG.indexOf(p)+1)+' / '+CATALOG.length;
+async function openDetail(id){const request=++detailRequest;await recordingsReady;if(request!==detailRequest)return;const p=find(id);if(!p)return;current=p;visited.add(id);progress();markVisited(id);saveProgress({...loadProgress(),visited:[...visited]});narrator.stop();if(isXR()){if(activeRoom!==p.room)changeRoom(p.room,false);const m=members(p.room);showXRDetail(m.find(x=>x.id===id),m.findIndex(x=>x.id===id));return;}
+ $('detail-image').src=p.image||'assets/studies/'+p.id+'.webp';$('detail-image').alt=p.image?'Retrato de '+p.name:'Prévia do busto estilizado provisório de '+p.name;$('detail-era').textContent=room(p.room).title;$('detail-name').textContent=p.name;$('detail-years').textContent=p.years;const credit=p.portraitCredit;$('portrait-credit').replaceChildren();if(credit){$('portrait-credit').append(document.createTextNode('Fotografia histórica: '+credit.artist+' · '+credit.license+' · '),link('Origem e licença ↗',credit.page));} $('comparison-image').src='assets/studies/'+p.id+'.webp';$('comparison-image').alt='Estudo 3D provisório de '+p.name+' para comparar com o retrato histórico';$('detail-facts').textContent=p.regime+' · '+p.accession;$('detail-summary').textContent=p.summary;if(p.id==='lula')$('detail-summary').append(document.createTextNode(' '),link('Ver Lula animado e ouvir a narração ↗','lula-piloto.html'));$('detail-milestone').textContent='Contexto e fontes';$('detail-context').textContent='O acervo reúne 36 presidentes individuais, incluindo interinos, sem contar substituições ocasionais em viagens. Retornos ao cargo estão reunidos na mesma ficha. As esculturas são estudos estilizados, sem fidelidade facial garantida.';$('detail-source').href=p.source;if(p.sourceAccessed)$('detail-source').title='Fonte consultada em '+p.sourceAccessed+'. '+ (p.sourceUse||'');$('detail-source').textContent='Consultar '+p.sourceName+' ↗';$('detail-index').textContent=(CATALOG.indexOf(p)+1)+' / '+CATALOG.length;
  $('observe-bust').onclick=()=>{$('detail-dialog').close();observe(p);};$('rotate-left').onclick=()=>{if(p.room!==activeRoom||!ready){toast('Abra este busto na sala 3D para girar a peça.');return;}rotateBust(p.id,-30);};$('rotate-right').onclick=()=>{if(p.room!==activeRoom||!ready){toast('Abra este busto na sala 3D para girar a peça.');return;}rotateBust(p.id,30);};$('reset-bust').onclick=()=>resetBust(p.id);
- bustReferenceHeading.textContent='Conceito visual de '+p.name;
- detailAvatar?.destroy();detailAvatar=null;$('detail-avatar').hidden=p.id!=='lula';openDialog($('detail-dialog'));renderBustReference(p);narrator.load(p.narration,recordings[p.id]);if(p.id==='lula')detailAvatar=new TalkingBustView($('detail-avatar'),{audio:()=>narrator.recorded.audio});$('detail-dialog').scrollTop=0;document.querySelector('.detail-copy').scrollTop=0;
+ bustReferenceHeading.textContent='Conceito visual de '+p.name;bustReferencePanel.open=false;
+ detailAvatar?.destroy();detailAvatar=null;$('detail-avatar').hidden=p.id!=='lula';openDialog($('detail-dialog'));narrator.load(p.narration,recordings[p.id]);if(p.id==='lula')detailAvatar=new TalkingBustView($('detail-avatar'),{audio:()=>narrator.recorded.audio});$('detail-dialog').scrollTop=0;document.querySelector('.detail-copy').scrollTop=0;
 }
 function startQuiz(scope){narrator.stop();quizLabel=scope==='all'?'Revisão geral':'Sala '+activeRoom+' · '+room(activeRoom).title;quiz=createQuiz(scope==='all'?GENERAL_QUESTIONS:ROOM_QUESTIONS[activeRoom]);drawQuiz();if(!isXR())openDialog($('quiz-dialog'));}
 function drawQuiz(){if(isXR()){showXRQuiz(quiz,{answer:answerQuiz,next:nextQuiz,restart:()=>{quiz.reset();drawQuiz();}});return;}$('quiz-options').replaceChildren();$('quiz-feedback').textContent='';$('quiz-progress-bar').style.width=(quiz.index/quiz.total*100)+'%';
@@ -116,32 +202,45 @@ function drawQuiz(){if(isXR()){showXRQuiz(quiz,{answer:answerQuiz,next:nextQuiz,
 }
 function answerQuiz(i){if(quiz.answer(i))drawQuiz();}function nextQuiz(){if(quiz.complete){saveQuizResult(quizLabel,quiz.score,quiz.total);quiz.reset();}else quiz.next();drawQuiz();}
 function info(title,build){narrator.stop();$('info-title').textContent=title;$('info-content').replaceChildren();build($('info-content'));openDialog($('info-dialog'));}
-function showAbout(){info('O projeto e a equipe',root=>{root.append(el('p','Museu virtual educativo desenvolvido em A-Frame e JavaScript para Projeto Aplicado V — Gestão e Produção, UnDF, 2026.2. Professora Cíntia da Costa Souza.'));const list=el('ul');TEAM.forEach(x=>list.append(el('li',x)));root.append(list,el('h3','Uma experiência em construção'),el('p','O acervo reúne 36 presidentes individuais, incluindo interinos, com corte histórico em 02/11/2026. Juntas e pessoas que não exerceram o cargo aparecem separadamente. Bustos são estudos originais estilizados e provisórios; não são digitalizações nem reconstruções fiéis. Os 36 registros possuem retratos históricos com autoria, origem e licença. Os estudos 3D permanecem provisórios e podem ser comparados às fotografias.'),el('h3','Áudio e acessibilidade'),el('p','As narrações são dramatizações educativas com síntese de voz do navegador. Não imitam vozes reais. Disponibilidade e qualidade dependem das vozes instaladas; alguns dispositivos podem utilizar serviços de voz online. Os roteiros permanecem disponíveis em texto. Não há sincronização labial.'),el('h3','Como visitar'),el('p','Escolha uma sala, selecione um busto ou consulte o acervo. Mouse orienta a câmera, WASD e setas movem no computador. Q/E giram a peça selecionada. No celular, use os pontos fixos e as setas de observação. WebXR exige equipamento compatível e HTTPS; a validação em headset permanece pendente.'),el('p','Sem cadastro, banco de dados ou envio de respostas pelo aplicativo. Progresso e quiz ficam na memória da sessão e são apagados ao recarregar.'));});}
-async function showSources(){info('Fontes e créditos',root=>{root.append(el('p','As fichas e dramatizações são sínteses educativas. A classificação separa período histórico, regime e forma de acesso ao cargo. Consulte as fontes originais. Revisão do acervo ampliado em 02/11/2026.'));root.append(el('h3','Dados públicos e referências'));DATA_SOURCES.forEach(s=>{const entry=el('p');entry.append(link(s.name,s.url),document.createTextNode(' · '+s.use));root.append(entry);});const list=el('ul');CATALOG.forEach(p=>{const li=el('li');li.append(link(p.name+' · '+p.sourceName,p.source));list.append(li);});root.append(list,el('h3','Bustos e ilustração'),el('p','Estudos originais gerados por geometria no projeto. Fotografias públicas foram utilizadas como referências para comparação e revisão manual de cabelo, barba, bigode e óculos; as proporções permanecem procedurais. Todas as 36 representações são provisórias e não têm fidelidade facial garantida. A ilustração de pedestal é uma composição vetorial original, não um retrato histórico.'));fetch('assets/credits.json').then(r=>r.json()).then(credits=>{const heading=el('h3','36 retratos históricos com licença');root.append(heading);credits.forEach(c=>{const item=el('p',undefined,'credits-line');item.append(link(c.title,c.page),document.createTextNode(' · '+c.artist+' · '+c.license+'. '+c.changes));if(c.licenseUrl)item.append(link(' Licença',c.licenseUrl));root.append(item);});}).catch(()=>root.append(el('p','Créditos completos incluídos no arquivo assets/credits.json.')));root.append(el('h3','Tecnologia'),el('p','A-Frame 1.7.0 e Three.js, conforme licença MIT empacotada. Narrações ElevenLabs e síntese do navegador.'),link('Código-fonte, modelos e roteiros no GitHub ↗','https://github.com/Jasmineggril/Galeria-Presidencial---3D'));});}
+function showAbout(){info('O projeto e a equipe',root=>{root.append(el('p','Museu virtual educativo desenvolvido em A-Frame e JavaScript para Projeto Aplicado V — Gestão e Produção, UnDF, 2026.2. Professora Cíntia da Costa Souza.'));const list=el('ul');TEAM.forEach(x=>list.append(el('li',x)));root.append(list,el('h3','Uma experiência em construção'),el('p','O acervo reúne 36 presidentes individuais, incluindo interinos, com corte histórico em 02/11/2026. Juntas e pessoas que não exerceram o cargo aparecem separadamente. Os bustos são estudos originais estilizados e provisórios (processo v2), gerados por geometria a partir de uma revisão visual grosseira das fotografias públicas; não são digitalizações nem reconstruções fiéis. Deodoro e Floriano foram o piloto com revisão mais detalhada.'),el('h3','Áudio e acessibilidade'),el('p','As narrações são dramatizações educativas: 19 gravadas no ElevenLabs com voz sintética e as demais pela síntese de voz do navegador. Não imitam vozes reais. Os roteiros permanecem disponíveis em texto. Todo o acervo pode ser consultado sem caminhar pela sala.'),el('h3','Como visitar'),el('p','WASD ou setas para caminhar, arraste para olhar, E para interagir e C para trocar a câmera (primeira pessoa, terceira pessoa ou visão elevada). No celular, use o joystick e o botão de interação. As salas se ligam por portas e escadas; há elevador acessível e acesso direto pelo menu. WebXR exige equipamento compatível e HTTPS; a validação em headset permanece pendente.'),el('p','Sem servidor configurado, a visita é de convidado: progresso, quiz e aparência ficam apenas neste navegador.'));});}
+async function showSources(){info('Fontes e créditos',root=>{root.append(el('p','As fichas e dramatizações são sínteses educativas. A classificação separa período histórico, regime e forma de acesso ao cargo. Consulte as fontes originais. Revisão do acervo ampliado em 02/11/2026.'));root.append(el('h3','Dados públicos e referências'));DATA_SOURCES.forEach(s=>{const entry=el('p');entry.append(link(s.name,s.url),document.createTextNode(' · '+s.use));root.append(entry);});const list=el('ul');CATALOG.forEach(p=>{const li=el('li');li.append(link(p.name+' · '+p.sourceName,p.source));list.append(li);});root.append(list,el('h3','Bustos, personagem e ilustração'),el('p','Bustos v2 e personagem do visitante: geometria original gerada no próprio projeto, sem modelos ou texturas externas. Fotografias públicas serviram como referência de comparação para cabelo, pelos faciais, óculos, formato do rosto e traje; as proporções permanecem procedurais. Todas as 36 representações são provisórias e não têm fidelidade facial garantida. Os GLB e prévias da versão anterior continuam no pacote. A ilustração de pedestal é uma composição vetorial original, não um retrato histórico.'));fetch('assets/credits.json').then(r=>r.json()).then(credits=>{const heading=el('h3','36 retratos históricos com licença');root.append(heading);credits.forEach(c=>{const item=el('p',undefined,'credits-line');item.append(link(c.title,c.page),document.createTextNode(' · '+c.artist+' · '+c.license+'. '+c.changes));if(c.licenseUrl)item.append(link(' Licença',c.licenseUrl));root.append(item);});}).catch(()=>root.append(el('p','Créditos completos incluídos no arquivo assets/credits.json.')));root.append(el('h3','Tecnologia'),el('p','A-Frame 1.7.0 e Three.js, conforme licença MIT empacotada. Narrações ElevenLabs e síntese do navegador.'),link('Código-fonte, modelos e roteiros no GitHub ↗','https://github.com/Jasmineggril/Galeria-Presidencial---3D'));});}
 ROOMS.forEach(r=>{const option=el('option',r.title);option.value=r.id;$('room-filter').append(option);const t=el('button');t.append(el('b',r.years),el('span',r.title));t.onclick=()=>{changeRoom(r.id);document.querySelector('.museum-layout').scrollIntoView({behavior:'smooth'});};$('timeline-items').append(t);});
 SPECIALS.forEach(s=>{const a=el('article',undefined,'special-item');a.append(el('small',s.kind),el('h3',s.name),el('p',s.years),el('p',s.summary),link('Consultar a fonte ↗',s.source));$('special-grid').append(a);});
 $('search').oninput=()=>{if($('search').value.trim())$('room-filter').value='all';renderCollection();};$('room-filter').onchange=()=>renderCollection();$('previous-room').onclick=()=>changeRoom(activeRoom===1?6:activeRoom-1);$('next-room').onclick=()=>changeRoom(activeRoom===6?1:activeRoom+1);$('specials-button').onclick=()=>$('specials').scrollIntoView({behavior:'smooth'});
-$('enter-button').onclick=()=>startVisit();for(const id of ['read-button','collection-button','fallback-collection'])$(id).onclick=()=>$('collection').scrollIntoView({behavior:'smooth'});$('dismiss-tutorial').onclick=()=>$('onboarding').hidden=true;$('help-button').onclick=()=>$('onboarding').hidden=!$('onboarding').hidden;$('reset-view').onclick=goHome;$('fullscreen-button').onclick=()=>toggleFullscreen().catch(()=>toast('Tela cheia indisponível neste navegador.'));
-$('home-link').onclick=e=>{e.preventDefault();goHome();window.scrollTo({top:0,behavior:'smooth'});};$('vr-button').onclick=async()=>{try{startVisit(false);await enterXR();}catch{toast('Não foi possível iniciar a sessão de realidade virtual.');}};
-document.querySelectorAll('.mobile-pad button[data-key]').forEach(btn=>{
- const code=btn.dataset.key;
- const down=e=>{e.preventDefault();window.dispatchEvent(new KeyboardEvent('keydown',{code,key:code.replace('Key','').toLowerCase()}));};
- const up=e=>{e.preventDefault();window.dispatchEvent(new KeyboardEvent('keyup',{code,key:code.replace('Key','').toLowerCase()}));};
- btn.addEventListener('pointerdown',down);btn.addEventListener('pointerup',up);btn.addEventListener('pointercancel',up);btn.addEventListener('pointerleave',up);
-});
-$('interact-button').onclick=()=>{if(current)openDetail(current.id);else toast('Aproxime-se de um busto para interagir.');};
+$('enter-button').onclick=()=>startVisit();for(const id of ['read-button','collection-button','fallback-collection'])$(id).onclick=()=>$('collection').scrollIntoView({behavior:'smooth'});$('dismiss-tutorial').onclick=()=>{$('onboarding').hidden=true;$('scene-container').focus({preventScroll:true});};$('help-button').onclick=()=>$('onboarding').hidden=!$('onboarding').hidden;
+$('reset-view').onclick=()=>{if(activeRoom===1)goHome();else travel({room:1,arrival:'entry',via:'elevator'});};$('fullscreen-button').onclick=()=>toggleFullscreen().catch(()=>toast('Tela cheia indisponível neste navegador.'));
+$('home-link').onclick=e=>{e.preventDefault();window.scrollTo({top:0,behavior:'smooth'});};$('vr-button').onclick=async()=>{try{startVisit(false);await enterXR();}catch{toast('Não foi possível iniciar a sessão de realidade virtual.');}};
+// Joystick virtual: o ponteiro que começa nele fica preso a ele; outro dedo pode girar a câmera ao mesmo tempo.
+(()=>{const pad=$('joystick'),knob=$('joystick-knob');let id=null,cx=0,cy=0,R=1;
+ const move=e=>{const dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),k=len>R?R/len:1;knob.style.transform=`translate(${dx*k}px,${dy*k}px)`;setJoystick(dx/R,dy/R);pad.setAttribute('aria-valuetext',len<R*.12?'parado':'em movimento');};
+ const stop=()=>{id=null;knob.style.transform='';setJoystick(0,0);pad.setAttribute('aria-valuetext','parado');};
+ pad.addEventListener('pointerdown',e=>{e.preventDefault();id=e.pointerId;const b=pad.getBoundingClientRect();cx=b.left+b.width/2;cy=b.top+b.height/2;R=b.width/2;try{pad.setPointerCapture(e.pointerId);}catch{}move(e);});
+ pad.addEventListener('pointermove',e=>{if(e.pointerId===id){e.preventDefault();move(e);}});
+ for(const t of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(t,e=>{if(e.pointerId===id)stop();});
+ window.addEventListener('blur',stop);
+})();
+$('interact-button').onclick=()=>interact();$('interact-action').onclick=()=>interact();
 for(const [id,delta] of [['prev-view',-1],['next-view',1]])$(id).onclick=()=>{const m=members(activeRoom);viewIndex=(viewIndex+delta+m.length)%m.length;goTo(m[viewIndex].id);};
 $('narrate-play').onclick=()=>narrator.play();$('narrate-pause').onclick=()=>narrator.pause();$('narrate-restart').onclick=()=>narrator.restart();$('narrate-stop').onclick=()=>narrator.stop();$('dock-stop').onclick=()=>narrator.stop();$('narrate-volume').oninput=()=>narrator.setVolume(Number($('narrate-volume').value));
 $('next-panel').onclick=()=>openDetail(CATALOG[(CATALOG.indexOf(current)+1)%CATALOG.length].id);$('previous-panel').onclick=()=>openDetail(CATALOG[(CATALOG.indexOf(current)+CATALOG.length-1)%CATALOG.length].id);
 $('start-quiz').onclick=()=>startQuiz('room');$('general-quiz').onclick=()=>startQuiz('all');$('quiz-next').onclick=nextQuiz;$('quiz-back').onclick=()=>$('quiz-dialog').close();$('sources-button').onclick=showSources;$('footer-credits').onclick=showSources;$('about-button').onclick=showAbout;
-$('avatar-button').onclick=openAvatar;$('account-button').onclick=openAccount;
-$('avatar-save').onclick=()=>{currentAvatar=saveAvatar(currentAvatar);refreshAvatarPreview();applyVisitorAvatar(avatarColors(currentAvatar));toast('Aparência salva neste dispositivo.');$('avatar-dialog').close();};
-$('avatar-reset').onclick=()=>{currentAvatar=clearAvatar();buildAvatarForm();toast('Aparência restaurada.');};
-$('account-signup').onclick=async()=>{const result=await signUp({name:$('account-name').value,email:$('account-email').value,password:$('account-password').value});$('account-status').textContent=result.message||'Operação concluída.';if(result.ok){saveSession(result.session);openAccount();}};
-$('account-signin').onclick=async()=>{const result=await signIn({email:$('account-email').value,password:$('account-password').value});$('account-status').textContent=result.message||'Operação concluída.';if(result.ok)openAccount();};
-$('account-signout').onclick=async()=>{await signOut();$('account-status').textContent='Sessão encerrada.';openAccount();};
-$('account-reset').onclick=async()=>{const result=await requestPasswordReset($('account-email').value);$('account-status').textContent=result.message||'Operação concluída.';};
+$('avatar-button').onclick=openAvatar;$('account-button').onclick=()=>openAccount();
+$('avatar-save').onclick=()=>{currentAvatar=saveAvatar(currentAvatar);savedAvatar=currentAvatar;const p=loadProgress();if(loadSession()&&!isGuestMode())saveProgress({...p,avatar:currentAvatar});applyVisitorAvatar(currentAvatar);toast(loadSession()&&!isGuestMode()?'Aparência salva e sincronizada com sua conta.':'Aparência salva neste navegador (modo convidado).');$('avatar-dialog').close();};
+$('avatar-reset').onclick=()=>{currentAvatar={...clearAvatar()};buildAvatarForm();refreshPreviewModel();toast('Aparência padrão restaurada. Salve para aplicar na sala.');};
+$('scene-container').tabIndex=0;$('scene-container').setAttribute('aria-label','Ambiente virtual do museu. Use WASD para caminhar, E para interagir e C para trocar a câmera.');
 function failed(reason){clearTimeout(loadTimeout);$('scene-fallback').hidden=false;$('fallback-reason').textContent=reason;$('gallery-status').textContent='ACERVO ACESSÍVEL EM TEXTO';$('entry-overlay').hidden=true;}
 renderRooms();renderCollection();loadTimeout=setTimeout(()=>{if(!ready)failed('A sala 3D está demorando para carregar. Continue pelo acervo em texto.');},25000);
-initializeScene({ready(){ready=true;clearTimeout(loadTimeout);$('scene-fallback').hidden=true;$('gallery-status').textContent='GALERIA 3D · SALA 01';$('enter-button').disabled=false;$('enter-button').textContent='Entrar no museu →';setMovement(false);applyVisitorAvatar(avatarColors(currentAvatar));},error:failed,detail:openDetail,quiz:()=>startQuiz('room'),room:delta=>changeRoom(((activeRoom-1+delta+6)%6)+1),narrate:p=>{current=find(p.id);narrator.load(current.narration,recordings[current.id]);narrator.play();},location:p=>{$('current-location').textContent=p?p.name:room(activeRoom).title;},xr:active=>{narrator.stop();if(active){document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('onboarding').hidden=true;}else if(entered)setMovement(true);}},members(1),{...room(1),name:room(1).title});
+const startMode=['first','third','iso'].includes(store.get('gp.camera'))?store.get('gp.camera'):'third';
+initializeScene({
+ ready(){ready=true;clearTimeout(loadTimeout);$('scene-fallback').hidden=true;$('gallery-status').textContent='GALERIA 3D · SALA 01';$('enter-button').disabled=false;$('enter-button').textContent='Entrar no museu →';setMovement(false);applyMode(startMode);applyQuality(quality);},
+ error:failed,detail:openDetail,quiz:()=>startQuiz('room'),travel,lobby:leaveToLobby,finish:finishTour,
+ nextMembers:id=>room(id)?members(id):[],
+ narrate:p=>{current=find(p.id);narrator.load(current.narration,recordings[current.id]);narrator.play();},
+ location:p=>{if(p&&p.zone){renderRoute(p.zone);return;}$('current-location').textContent=p?.name||room(activeRoom).title;},
+ prompt:pr=>{const box=$('interact-prompt');if(!pr||!entered){box.hidden=true;$('interact-button').classList.remove('ready');return;}$('interact-text').textContent=pr.text;$('interact-label').textContent=pr.action;box.hidden=false;$('interact-button').classList.add('ready');},
+ notice:toast,mode:m=>applyMode(m),
+ xr:active=>{narrator.stop();if(active){document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('onboarding').hidden=true;}else if(entered)setMovement(true);}
+},members(1),{...room(1),name:room(1).title},{avatar:savedAvatar,mode:startMode,quality});
 supportsXR().then(s=>{if(s){$('vr-button').disabled=false;$('vr-button').textContent='Entrar em RV';}});window.addEventListener('pagehide',()=>narrator.stop());
+// Para testes e depuração no navegador (somente leitura).
+window.GP_DEBUG={state:getVisitorState};

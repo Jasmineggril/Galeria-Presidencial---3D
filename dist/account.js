@@ -33,6 +33,8 @@ export function backendConfig() {
     provider,
     url: allowed ? url : '',
     anonKey: cfg.anonKey || '',
+    // Só anuncia recuperação por e-mail quando o servidor declara envio configurado.
+    passwordRecovery: cfg.passwordRecovery === true,
     configured: Boolean(allowed && url && (needsKey ? cfg.anonKey : true))
   };
 }

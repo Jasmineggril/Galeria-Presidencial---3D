@@ -1,9 +1,11 @@
 # Galeria Presidencial — Museu da República
 
-Protótipo educativo em A-Frame 1.7.0 e JavaScript. Pacote do projeto: versão 0.9.0.
+Protótipo educativo em A-Frame 1.7.0 e JavaScript. Versão do pacote: 0.10.0.
 UnDF · Projeto Aplicado V — Gestão e Produção · 2026.2
 Professora Cíntia da Costa Souza.
 Equipe: Jasmine de Sá Araujo, Francisco Daniel Bento dos Santos e Estevão Souza Araújo.
+
+Publicação: https://galeriapresidencial3d.vercel.app (cada envio para `main` é publicado pelo Vercel a partir de `dist/`).
 
 ## Executar
 
@@ -13,104 +15,77 @@ Não abra o HTML diretamente com file://. Na pasta do projeto execute:
 python -m http.server 8000 --directory dist
 ```
 
-Abra http://localhost:8000. Ou use iniciar_windows.bat/iniciar.sh, conforme suas instruções. Não há dependências para instalar para visitar o aplicativo. Node.js é necessário somente para executar os testes (`npm test` ou `npm run check`).
+Abra http://localhost:8000. Ou use iniciar_windows.bat/iniciar.sh. Não há dependências para visitar o aplicativo. Node.js é necessário somente para os testes (`npm test` ou `npm run check`) e para o backend opcional.
 
 ## O que há nesta versão
 
-- 36 registros únicos da sequência de presidentes individuais, incluindo interinos; mandatos repetidos ficam na mesma ficha. Não contamos substituições ocasionais em viagens, membros de juntas ou eleitos não empossados como presidentes individuais adicionais.
-- Seis salas: República da Espada, República Oligárquica, Era Vargas e transição, República de 1946, Ditadura militar e Nova República.
-- 36 modelos GLB locais, 36 prévias derivadas da geometria original e fichas com fonte. Os modelos são estudos estilizados provisórios, sem semelhança facial garantida.
-- Referências visuais conceituais 2D nas fichas e junto às estações na sala A-Frame, associadas aos 36 presidentes pelo ID. São imagens geradas por IA, sem validação de semelhança facial; não são fotografias, malhas 3D ou texturas faciais.
-- 36 retratos históricos de fontes públicas com licenças individuais, autoria e origem. Há comparação da fotografia real com o estudo 3D na ficha.
-- Narrações em primeira pessoa com síntese de voz do navegador, legendas por trecho, pausa, continuação, reinício e parada. Apenas uma fala ativa. Áudio depende das vozes e do serviço do navegador; alguns dispositivos podem precisar de internet. Não há clonagem de voz ou sincronização labial.
-- 18 questões distribuídas em quizzes de três perguntas por sala e revisão geral com seis questões.
-- Busca, filtro por período, linha do tempo, área de transições, fontes e equipe. Vargas e Mazzilli aparecem como referências nos filtros de salas relacionadas, sem duplicar seus registros ou esculturas.
-- Acesso alternativo em texto quando WebGL estiver indisponível.
-- Somente a exposição da sala ativa é criada; modelos e materiais da sala anterior são liberados na troca.
+- **Acervo**: 36 registros únicos de presidentes individuais, incluindo interinos; mandatos repetidos ficam na mesma ficha. Substituições ocasionais em viagens, membros de juntas e eleitos não empossados não são contados como presidentes adicionais.
+- **Seis salas conectadas por níveis**: Entrada → Sala 1 → descida → Sala 2 → … → Sala 6. No fundo de cada sala há uma porta com escada real (seis degraus, com colisão) até um patamar, onde a porta da sala seguinte é aberta por interação. Há elevador acessível (transição direta) ao lado da escada, porta de retorno à sala anterior (chega-se ao patamar e sobe-se a escada), menu de acesso direto às seis salas e botão ⌂ de volta à entrada. Só a sala atual é montada; a seguinte é preparada quando o visitante chega à escada. A troca entre salas é apresentada como carregamento ("Descendo para o próximo nível"), sem fingir uma escada contínua entre ambientes que não existem ao mesmo tempo.
+- **Identidade de museu**: verde-escuro, pedra creme e latão, luz quente sobre as peças, piso, paredes, portas e sinalização (sala, período, direção, mapa do percurso). Cada era tem detalhes próprios: pilastras (Espada), arcos e friso (Oligárquica), art déco (Vargas), faixa de azulejos geométrica (1946), concreto sóbrio e luz mais fria (Ditadura), painéis de vidro (Nova República).
+- **Estações**: cada presidente tem uma composição única — busto 3D como peça principal, pedestal de pedra com faixa de latão, placa com nome e período e anel de destaque ao se aproximar. A fotografia histórica, com créditos, fica na ficha. O conceito 2D gerado por IA fica em uma "área de desenvolvimento" recolhida na ficha, identificado como conceito 2D; não aparece na sala.
+- **Bustos v2** (`dist/bust-sculpt.js`): geometria procedural com formato de rosto, mandíbula, nariz, sobrancelha, orelhas, cabelo (penteado lateral, para trás, ondulado, calvície, bob), barba (cheia, em ponta, aparada, cavanhaque), bigodes, óculos e trajes (farda com dragonas e medalhas, colarinho de época com gravata-borboleta, terno, terno moderno, blazer). Bronze com reflexos de ambiente; malhas unidas por material para manter poucas chamadas de desenho. Os perfis vêm de revisão visual grosseira das fotografias públicas: são estilizados e provisórios, sem fidelidade facial garantida. Deodoro e Floriano (Sala 1) foram o piloto com revisão manual mais detalhada; os outros 34 usam o mesmo processo e aguardam revisão individual. Os GLB e prévias anteriores continuam em `dist/assets/busts/` e `dist/assets/studies/`.
+- **Personagem do visitante** (`dist/avatar-model.js`): estilo próprio, com cabeça, tronco, braços com cotovelo, pernas com joelho, pés, rosto, cabelo visível, roupas com formas distintas (blazer, camisa, moletom, vestido, casaco longo, macacão, camiseta), calçados, acessórios (óculos, chapéu, boné, cachecol, mochila, fones), animação parada e de caminhada e rotação na direção do movimento. Personalização de nome, tom de pele, penteado e cor, roupa e cor, calçado e acessório, sem restrição por gênero. A prévia 3D e o personagem da sala usam a mesma função de montagem.
+- **Três câmeras**: primeira pessoa (avatar oculto), terceira pessoa (sobre o ombro, sem atravessar paredes nem teto) e visão elevada (sala em corte, com clique no chão para caminhar até o ponto, contornando pedestais). A troca mantém a posição, zoom e inclinação são limitados e a câmera é independente do avatar.
+- **Narração**: 19 MP3 ElevenLabs (voz Paulo — Eleven v4, dramatização educativa) e síntese do navegador para os demais. Uma narração por vez; para ao fechar a ficha, trocar de presidente ou de sala.
+- **Quizzes**: três perguntas por sala e revisão geral com seis.
+- **Acesso sem caminhada**: busca, filtro, linha do tempo, fichas, fontes e quiz funcionam fora da sala 3D; há alternativa em texto sem WebGL.
+- **Conta e perfil**: tela com abas Convidado, Entrar, Criar conta, Recuperar senha e Perfil, com rótulos, validação, mostrar/ocultar senha, estado de carregamento e mensagens claras. Sem servidor configurado (caso da publicação no Vercel) os formulários aparecem desativados com explicação e a visita segue como convidado. A recuperação só é anunciada quando o servidor declara envio de e-mail (`passwordRecovery: true`); o backend local ainda não envia e-mails e informa isso.
 
 ## Controles
 
-Computador: arraste para olhar; WASD/setas para mover; selecione bustos, retratos, placas e círculos no chão; Q/E giram a peça selecionada. Botões nos pedestais também giram a peça. No celular, use toque e setas para percorrer pontos fixos. Em WebXR, use controles com raio ou seleção por olhar. Há troca de sala e saída dentro do ambiente. Headset requer HTTPS ou ambiente local compatível.
+**Computador**: WASD caminham; ↑/↓ andam; ←/→ giram a câmera; arraste com o mouse para olhar; roda do mouse ou +/− aproximam; **E** interage com a peça ou porta mais próxima (Enter também, com foco na sala); **C** troca a câmera; Z/X giram o busto selecionado. Na visão elevada, clique no chão para caminhar. Clique em um busto ou placa abre a ficha diretamente.
+
+**Celular/tablet**: joystick virtual à esquerda; arraste em qualquer outro ponto da sala para girar a câmera (dois dedos ao mesmo tempo funcionam: um no joystick, outro na tela); pinça aproxima; botão **E** grande à direita, junto ao polegar, e botão de câmera ao lado. As setas ← → no alto levam direto à peça anterior/seguinte.
+
+Os controles pausam ao abrir fichas, conta, personalização e menus; não movem o personagem ao digitar; são limpos ao perder foco ou cancelar o toque; e não rolam a página. Em WebXR, use controles com raio ou seleção por olhar.
+
+## Acessibilidade e desempenho
+
+Acervo completo sem caminhada; texto sem WebGL; foco visível e navegação por teclado; placas de alto contraste; `prefers-reduced-motion` reduz transições, balanço da caminhada e animação da porta; elevador como rota alternativa à escada; qualidade gráfica Alta/Baixa (densidade de pixels e luzes extras), com Baixa por padrão em telas de toque; carregamento por sala com descarte de texturas, materiais e bustos de salas distantes.
 
 ## Arquivos
 
-- `dist/index.html`, `museum.css`, `museum.js`: interface e navegação ampliadas.
-- `dist/catalog.js`: 36 biografias, roteiros, fontes, salas, casos especiais e quizzes. Corte histórico: 02/11/2026. Sem projeções de acontecimentos posteriores.
-- `dist/narrator.js`: controle de uma única narração sintética.
-- `dist/scene.js`: cena A-Frame, navegação, troca de sala e painéis XR.
-- `dist/busts.js` e `catalog-busts.js`: geometria procedural e perfis dos estudos.
-- `dist/bustos-referencias/`: módulo, catálogo e seis pranchas originais com recortes das referências visuais 2D.
-- `dist/assets/busts/`: 36 GLB e inventário.
-- `dist/assets/studies/`: prévias renderizadas da geometria, não capturas de funcionamento da sala.
-- `dist/assets/audio/`: 19 MP3 registrados no manifesto; os outros 17 presidentes usam a síntese de voz do navegador.
-- `dist/assets/credits.json`: autoria, links e licenças dos 36 retratos históricos.
-- `dist/vendor/`: A-Frame e licença MIT.
-- `dist/roteiros_narracao.md`: roteiros completos exportados para revisão.
-- `tests/`: regras do quiz, catálogo, modelos e estado da narração.
+- `dist/index.html`, `museum.css`, `museum.js`: interface, conta, personalização, controles e integração.
+- `dist/scene.js`: sala ativa, estações, portas, escada, elevador, avatar, câmeras e painéis XR.
+- `dist/world.js`: planta das salas, áreas caminháveis, degraus, colisão, busca de caminho e interação por proximidade (puro, testado).
+- `dist/camera-rig.js`: os três modos de câmera e a colisão da câmera (puro, testado).
+- `dist/input.js`: teclado, joystick, pausa e suavização do movimento (puro, testado).
+- `dist/avatar.js` e `dist/avatar-model.js`: dados, persistência e modelo 3D do personagem.
+- `dist/bust-sculpt.js`: bustos v2 e perfis por presidente. `dist/busts.js` e `catalog-busts.js` permanecem para os GLB anteriores.
+- `dist/forms.js`: validação dos formulários de conta.
+- `dist/catalog.js`: 36 biografias, roteiros, fontes, salas, casos especiais e quizzes (corte histórico 02/11/2026).
+- `dist/assets/`: retratos com créditos, GLB anteriores, prévias, áudios e manifesto.
+- `docs/capturas/`: imagens reais da implementação, renderizadas no navegador.
+- `tests/`: quiz, catálogo, modelos, narração, backend, planta/colisão/escada/caminhos, câmeras/entrada, personagem/bustos/formulários.
 
-`content.js` e `app.js` anteriores ficam preservados como referência da versão inicial de cinco peças; o HTML atual usa `museum.js` e `catalog.js`. Os testes antigos continuam como regressão e os novos cobrem o catálogo ampliado.
+`content.js` e `app.js` são a versão inicial de cinco peças, preservada como referência.
 
-## Estado do produto
+## Testes e verificação
 
-O protótipo atual abre uma visita anônima sem cadastro. A navegação 3D usa câmera e controles do A-Frame; ainda não há personagem-avatar do visitante, personalização de aparência, conta, autenticação, salvamento de perfil, backend ou área administrativa. O Lula animado é uma representação educativa na ficha, não o avatar de quem visita. Armazenamento no navegador, quando usado por pilotos, não é autenticação nem sincronização entre dispositivos.
+`npm run check` verifica a sintaxe e executa 52 testes (34 anteriores e 18 novos). Os novos cobrem: estações sem sobreposição e corredor livre; portas de cada sala; escada fechada bloqueando e aberta descendo degrau a degrau sem cair; colisão com paredes e pedestais; caminho contornando pedestal e respeitando porta fechada; interação por proximidade; chegadas seguras; ciclo e limites das câmeras; terceira pessoa sem atravessar parede/teto; movimento relativo à câmera; teclado, joystick, pausa e limpeza; não mover ao digitar; aceleração; peças do personagem; persistência do convidado; 36 perfis de busto distintos; validação dos formulários.
 
-## Próximas etapas
+Verificação no navegador integrado (desktop emulado e celular emulado 375×812; **não houve teste em aparelho físico nem headset**): entrar como convidado; personalizar e confirmar a mesma aparência na sala; caminhar nos três modos; contornar o pedestal de Floriano pela visão elevada; abrir a ficha, reproduzir, pausar, continuar e parar o MP3 ElevenLabs de Lula; fechar a ficha e retomar a caminhada; abrir a porta, descer a escada até o patamar e entrar na Sala 2; voltar ao patamar da Sala 1 e subir; elevador da Sala 2 para a Sala 3; porta final da Sala 6; recarregar e recuperar aparência e progresso; joystick por toque emulado; memória estável em dois ciclos pelas seis salas. Parte da verificação rodou com o laço de animação acionado manualmente porque o painel do navegador estava em segundo plano.
 
-1. Etapa atual: estabilização do museu, caminhos dos assets, catálogo, narrações, quizzes e integração das 36 referências 2D.
-2. Próxima etapa: avatar leve do visitante, personalização básica e câmera em terceira pessoa, sem substituir os bustos da exposição.
-3. Depois: piloto de busto com revisão visual; autenticação, persistência sincronizada e administração dependem de definir e configurar um backend.
+## Limitações
 
-## Validação e pendências
-
-`npm run check` executa verificações de sintaxe e a suíte JavaScript, incluindo associações das 36 referências 2D, integridade de modelos, catálogo, quiz, limites e estado do narrador. A integração das referências também foi verificada no navegador: recorte 2D na ficha, painel plano na cena A-Frame, troca de sala e alternativa quando uma prancha falha. Não houve teste em headset, celular ou tablet físicos; compatibilidade nesses dispositivos não é declarada.
-
-O navegador integrado disponibilizou WebGL para verificar a cena e os painéis; isso não substitui testes em headset ou dispositivos físicos. A reprodução audível, pausa real e qualidade das vozes precisam de validação nos dispositivos-alvo.
-
-Pendências: revisão acadêmica final dos roteiros; substituir estudos por esculturas com maior fidelidade; testar gráfica, conforto, legibilidade e FPS em equipamentos de referência. Não há sincronização labial de fonemas, autenticação, backend, cadastro, administração protegida ou ranking online.
+- Bustos estilizados e provisórios; 34 de 36 aguardam revisão individual com comparação às fotografias.
+- Sem sincronização labial de fonemas; 17 presidentes usam a voz do navegador.
+- Conforto, legibilidade e FPS ainda precisam de teste em celulares, tablets e headsets reais.
+- O backend local grava em arquivo e não serve para o Vercel; contas na publicação exigem um provedor com banco de dados. O envio de e-mail de recuperação não está implementado.
+- Revisão acadêmica final dos roteiros pendente.
 
 ## Créditos
 
-Esculturas e ilustração vetorial originais, produzidas por código. Não são digitalizações nem retratos oficiais. As 36 fotografias têm licença individual de domínio público, CC BY ou CC BY-SA conforme assets/credits.json; preservar atribuição, condições de compartilhamento e referências. A-Frame/Three.js: licenças distribuídas com a biblioteca. Fontes históricas individuais e complementares no catálogo.
+Esculturas, personagem e ilustração vetorial originais, produzidos por código, sem modelos ou texturas externas. Não são digitalizações nem retratos oficiais. As 36 fotografias têm licença individual (domínio público, CC BY ou CC BY-SA) conforme `dist/assets/credits.json`. A-Frame/Three.js: licença MIT distribuída com a biblioteca. Fontes históricas no catálogo; dados públicos em `dist/DADOS_PUBLICOS.md` e `dist/public-data.js`.
 
-## Dados públicos
+## Narrações ElevenLabs e piloto do Lula
 
-Veja dist/DADOS_PUBLICOS.md e dist/public-data.js para origem dos dados e das imagens. As fotografias são referências públicas; os modelos permanecem estudos provisórios.
-
-## Piloto do Lula e ElevenLabs
-
-Abra `lula-piloto.html` pelo link na entrada do museu. O piloto permite selecionar áudio local e legendas VTT/JSON e testar reprodução, pausa, continuação e reinício. O arquivo selecionado fica no navegador e não é publicado. O MP3 ElevenLabs usado pelo museu está em `dist/assets/audio/lula.mp3`; não é necessário gerar ou baixar outro arquivo para executar o protótipo.
-
-O roteiro está em dist/Lula_Roteiro_ElevenLabs.txt e em scripts/lula-narration.json. Instruções em scripts/ETAPA_01_LULA.md. O gerador prepare-lula-audio.py roda somente localmente; recebe credenciais do ambiente e não as coloca no navegador. A aplicação usa gravações finais cadastradas em assets/audio/manifest.json e mantém síntese do navegador onde não há gravação. Sem tempos reais, não apresenta legendas como sincronizadas.
-
-## Atualização de 03/11/2026 — narração Lula
-MP3 real gerado no ElevenLabs com a voz brasileira Paulo (Eleven v4), integrado ao museu e ao piloto. Dramatização educativa, sem imitação da voz do presidente. Sem tempos de legenda exportados: o roteiro é mostrado por completo. Malha facial fiel e sincronização labial continuam pendentes.
-
-
-## Lote de narrações — 03/11/2026
-19 gravações ElevenLabs integradas. Voz: Paulo — Natural Brazilian Voice (Eleven v4), dramatização educativa. Os outros 17 roteiros permanecem em `scripts/narracoes-pendentes.json` e usam síntese do navegador. As gravações locais e o manifesto correspondente estão em `dist/assets/audio/`. Sem marcações temporais exportadas.
-
-
-Download em duas partes: extraia Galeria_Presidencial_Prototipo.zip e Galeria_Presidencial_Audios.zip na mesma pasta. O segundo pacote contém dist/assets/audio/*.mp3. Essa separação mantém cada arquivo de download menor.
-
-
-## Personagem animado do Lula — 03/11/2026
-Personagem estilizado na ficha de Lula e no piloto: piscar, movimento de cabeça e abertura de boca guiada pela amplitude do áudio usando Web Audio. Three.js via A-Frame local para versão 3D; SVG animado como alternativa sem WebGL. Não é reconstrução facial nem sincronização de fonemas. Este personagem representa Lula, não a pessoa visitante; um avatar personalizável de visitante e a circulação em terceira pessoa continuam pendentes. A animação respeita `prefers-reduced-motion`, reduzindo movimentos de cabeça, olhos e estímulo visual quando essa preferência estiver ativa.
-
-
-## Avatar, contas e administracao (atualizacao)
-
-- Personalizacao de avatar do visitante disponivel em Personalizar avatar.
-- Contas e sincronizacao via provedor configurado; sem backend, apenas modo convidado.
-- Area administrativa demonstrativa em dist/admin.html.
-- Esquema SQL e variaveis em docs/backend-schema.sql e docs/env.example.
-- Cobertura dos 36 presidentes em docs/coverage-36.md.
+19 gravações finais estão em `dist/assets/audio/` e no manifesto; os outros 17 roteiros estão em `scripts/narracoes-pendentes.json`. Sem marcações temporais exportadas, o roteiro aparece completo em vez de legendas sincronizadas. O gerador `scripts/prepare-lula-audio.py` roda somente localmente e recebe credenciais do ambiente. `lula-piloto.html` traz o personagem animado do Lula (piscar, cabeça e boca guiadas pela amplitude do áudio), que representa Lula, não a pessoa visitante.
 
 ## Backend opcional
 
-Para habilitar cadastro real, login e persistencia, execute:
-
-`sh
+```sh
 GP_ADMIN_EMAILS=admin@exemplo.org npm run backend
-`
+```
 
-Depois abra o museu com \?backend=http://localhost:8787\. Sem backend, apenas o modo convidado e rascunhos locais funcionam.
+Depois abra o museu com `?backend=http://localhost:8787`. Com o backend, cadastro, login, perfil e sincronização de progresso e aparência funcionam localmente. Área administrativa demonstrativa em `dist/admin.html`; esquema em `docs/backend-schema.sql` e variáveis em `docs/env.example`.

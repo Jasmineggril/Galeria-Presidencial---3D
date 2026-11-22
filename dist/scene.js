@@ -1,227 +1,616 @@
-import { PRESIDENTS as INITIAL_PRESIDENTS } from './content.js';
-let PRESIDENTS=INITIAL_PRESIDENTS, exhibition, roomInfo;
-import { clampPosition } from './model.js';
-import { registerBustComponent } from './busts.js';
-import { registerBustReferenceComponent } from './bustos-referencias/bustos.js';
-const INK='#193f36',PAPER='#f3eee0',GOLD='#ad915e';
-let scene,rig,camera,callbacks,overlay,assets,currentMode='desktop';
-const $=id=>document.getElementById(id);
-function entity(tag,attrs={},parent){const e=document.createElement(tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));if(parent)parent.append(e);return e;}
-function wrap(ctx,text,x,y,width,lineHeight){
- let words=text.split(/\s+/),line='';for(const word of words){const test=line?line+' '+word:word;if(ctx.measureText(test).width>width&&line){ctx.fillText(line,x,y);line=word;y+=lineHeight;}else line=test;}if(line)ctx.fillText(line,x,y);return y+lineHeight;
+/** Cena A-Frame do museu: sala ativa, estações, portas, escada, avatar e câmera.
+ *
+ * Apenas a sala atual é montada. A planta, colisão e caminhos vêm de world.js;
+ * a pose da câmera vem de camera-rig.js; o teclado e o joystick, de input.js.
+ * O avatar é uma entidade independente: a câmera nunca é filha dele.
+ */
+import {roomLayout, moveVisitor, findPath, nearestInteractable, safePosition, zoneAt, isWalkable, LEVEL_DROP, STAIR_CEILING, DOOR_HEIGHT, STAIR_STEPS, STAIR_RUN, PEDESTAL_RADIUS} from './world.js';
+import {cameraPose, moveDirection, headingFor, turnToward, clampZoom, clampPitch, nextMode, CAMERA_MODES, DEFAULT_ZOOM, DEFAULT_PITCH, FOV} from './camera-rig.js';
+import {InputState, isTypingTarget, stepVelocity, WALK_SPEED, TURN_SPEED} from './input.js';
+import {buildAvatar} from './avatar-model.js';
+import {createSculptedBust, prepareBusts, retainBusts, REVIEWED_BUSTS} from './bust-sculpt.js';
+import {registerBustReferenceComponent} from './bustos-referencias/bustos.js';
+import {registerBustComponent} from './busts.js';
+
+const INK = '#193f36', PAPER = '#f3eee0', BRASS = '#b08d57', STONE = '#e6dcc6';
+const ROOM_NAMES = ['República da Espada', 'República Oligárquica', 'Era Vargas e transição', 'República de 1946', 'Ditadura militar', 'Nova República'];
+// Identidade de cada era sobre a mesma base (verde, pedra creme, latão).
+export const ERA_STYLES = {
+  1: {wall: '#e9e1cf', panel: '#1f4a3c', accent: '#b08d57', floorA: '#e4d9c2', floorB: '#cdbf9f', motif: 'pilasters', light: '#ffe8c2', sky: 1.0, banner: 'Proclamação e consolidação'},
+  2: {wall: '#ece1c8', panel: '#5b4326', accent: '#b8914f', floorA: '#e3d5b8', floorB: '#bfa57a', motif: 'arches', light: '#ffe3b0', sky: 1.0, banner: 'Café, oligarquias e conflitos'},
+  3: {wall: '#e4e0d2', panel: '#24474a', accent: '#b39a62', floorA: '#e2dccb', floorB: '#3c5a58', motif: 'deco', light: '#ffeccc', sky: 0.95, banner: 'Estado Novo e transição'},
+  4: {wall: '#eee9dc', panel: '#2b5161', accent: '#b0915c', floorA: '#ece6d6', floorB: '#c9c2ae', motif: 'modern', light: '#fff0d2', sky: 1.05, banner: 'Desenvolvimento e crise'},
+  5: {wall: '#d9d6cf', panel: '#3a4044', accent: '#8f8164', floorA: '#cfccc4', floorB: '#a9a59b', motif: 'concrete', light: '#f2ead8', sky: 0.85, banner: 'Autoritarismo, resistência e abertura'},
+  6: {wall: '#f1ece0', panel: '#1f5a44', accent: '#c2a061', floorA: '#efe9db', floorB: '#d8cfb8', motif: 'glass', light: '#fff3da', sky: 1.08, banner: 'Redemocratização e Constituição de 1988'}
+};
+
+let scene, assets, exhibition, rig, cameraEl, visitorEl, callbacks, overlay, members = [], roomInfo = null, layout = null;
+let avatar = null, nameTag = null, avatarData = null;
+let currentMode = 'desktop', textureId = 0, reducedMotion = false, quality = 'alta';
+const input = new InputState();
+const state = {
+  pos: {x: 0, y: 0, z: 4}, visY: 0, vel: {x: 0, z: 0}, heading: 0, yaw: 0,
+  pitch: {...DEFAULT_PITCH}, zoom: {...DEFAULT_ZOOM}, mode: 'third',
+  open: new Set(), path: null, enabled: false, near: null, nearKey: '', zone: 'hall',
+  cam: null, doorLeaves: new Map(), stationRings: [], lights: [], lastProbe: 0, lastLight: 0, selectedBust: null, prepared: false
+};
+const $ = id => document.getElementById(id);
+const deg = d => d * Math.PI / 180;
+
+function entity(tag, attrs = {}, parent) { const e = document.createElement(tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); if (parent) parent.append(e); return e; }
+function wrap(ctx, text, x, y, width, lineHeight) { let words = String(text).split(/\s+/), line = ''; for (const word of words) { const test = line ? line + ' ' + word : word; if (ctx.measureText(test).width > width && line) { ctx.fillText(line, x, y); line = word; y += lineHeight; } else line = test; } if (line) ctx.fillText(line, x, y); return y + lineHeight; }
+function canvasTexture(draw, w = 1024, h = 1024) { const c = document.createElement('canvas'); c.width = w; c.height = h; c.id = 'gp-texture-' + (++textureId); if (overlay) c.dataset.xrTransient = 'true'; const ctx = c.getContext('2d'); draw(ctx, w, h); assets.append(c); return '#' + c.id; }
+function textTexture(lines, {w = 1024, h = 320, bg = PAPER, color = INK, pad = 55, align = 'left', border = null} = {}) {
+  return canvasTexture((c, W, H) => {
+    c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    if (border) { c.strokeStyle = border; c.lineWidth = 8; c.strokeRect(14, 14, W - 28, H - 28); }
+    let y = pad; c.textAlign = align; const x = align === 'center' ? W / 2 : pad;
+    for (const l of lines) { c.fillStyle = l.color || color; c.font = (l.bold ? '600 ' : '') + (l.size || 36) + 'px ' + (l.serif ? 'Georgia, serif' : 'Arial, sans-serif'); c.textBaseline = 'top'; y = wrap(c, l.text, x, y, W - 2 * pad, l.lineHeight || ((l.size || 36) * 1.28)) + (l.gap ?? 15); }
+  }, w, h);
 }
-let textureId=0;
-function canvasTexture(draw,w=1024,h=1024){
- const c=document.createElement('canvas');c.width=w;c.height=h;c.id='gp-texture-'+(++textureId);if(overlay)c.dataset.xrTransient='true';const ctx=c.getContext('2d');draw(ctx,w,h);assets.append(c);return '#'+c.id;
+function plane(parent, attrs = {}) { return entity('a-plane', {material: 'shader: flat; side: double', ...attrs}, parent); }
+function box(parent, pos, size, color, extra = {}) { return entity('a-box', {position: pos.join(' '), width: size[0], height: size[1], depth: size[2], material: `color: ${color}; roughness: ${extra.rough ?? 0.9}; metalness: ${extra.metal ?? 0}` + (extra.src ? `; src: ${extra.src}; repeat: ${extra.repeat || '1 1'}` : ''), ...(extra.attrs || {})}, parent); }
+function button(parent, label, pos, width, height, onClick, {dark = false} = {}) {
+  const tex = textTexture([{text: label, size: 34, bold: true}], {w: 900, h: 150, pad: 42, bg: dark ? INK : PAPER, color: dark ? '#ffffff' : INK});
+  const e = plane(parent, {position: pos, width, height, src: tex, class: 'gp-interactive'}); e.addEventListener('click', evt => { evt.stopPropagation(); onClick(); }); return e;
 }
-function textTexture(lines,{w=1024,h=320,bg=PAPER,color=INK,pad=55}={}){
- return canvasTexture((c,w,h)=>{c.fillStyle=bg;c.fillRect(0,0,w,h);let y=pad;for(const l of lines){c.fillStyle=l.color||color;c.font=(l.bold?'600 ':'')+(l.size||36)+'px '+(l.serif?'Georgia':'Arial');c.textBaseline='top';y=wrap(c,l.text,pad,y,w-2*pad,l.lineHeight||((l.size||36)*1.28))+(l.gap??15);}},w,h);
+let dragged = false;
+function onSelect(el, fn) { el.addEventListener('click', evt => { if (dragged) return; evt.stopPropagation?.(); fn(evt); }); }
+
+/* ------------------------------------------------------------------ texturas */
+function floorTexture(style) {
+  return canvasTexture((c, W, H) => {
+    const n = 4, s = W / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { c.fillStyle = (i + j) % 2 ? style.floorA : shadeHex(style.floorA, -0.05); c.fillRect(i * s, j * s, s, s); }
+    c.fillStyle = style.floorB; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { c.save(); c.translate(i * s, j * s); c.beginPath(); c.moveTo(0, 0); c.lineTo(s * 0.12, 0); c.lineTo(0, s * 0.12); c.fill(); c.restore(); }
+    c.strokeStyle = 'rgba(120,100,70,.35)'; c.lineWidth = 3; for (let k = 0; k <= n; k++) { c.beginPath(); c.moveTo(k * s, 0); c.lineTo(k * s, H); c.stroke(); c.beginPath(); c.moveTo(0, k * s); c.lineTo(W, k * s); c.stroke(); }
+  }, 512, 512);
 }
-function plane(parent,attrs={}){return entity('a-plane',{material:'shader: flat; side: double',...attrs},parent);}
-function button(parent,label,pos,width,height,onClick,{dark=false}={}){
- const tex=textTexture([{text:label,size:34,bold:true}],{w:900,h:150,pad:42,bg:dark?INK:PAPER,color:dark?'#ffffff':INK});
- const e=plane(parent,{position:pos,width,height,src:tex,class:'gp-interactive'});e.addEventListener('click',evt=>{evt.stopPropagation();onClick();});return e;
+function wallTexture(style) {
+  return canvasTexture((c, W, H) => {
+    c.fillStyle = style.wall; c.fillRect(0, 0, W, H);
+    const wainscot = H * 0.78;
+    c.fillStyle = style.panel; c.fillRect(0, wainscot, W, H - wainscot);
+    c.fillStyle = style.accent; c.fillRect(0, wainscot - 6, W, 6); c.fillRect(0, H * 0.06, W, 4);
+    c.strokeStyle = shadeHex(style.panel, 0.18); c.lineWidth = 4; c.strokeRect(W * 0.08, wainscot + 18, W * 0.84, H - wainscot - 36);
+    c.strokeStyle = shadeHex(style.wall, -0.06); c.lineWidth = 2;
+    if (style.motif === 'concrete') { for (let x = 0; x < W; x += W / 4) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, wainscot); c.stroke(); } for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(0,0,0,.035)'; c.beginPath(); c.arc((i * 97) % W, (i * 61) % wainscot, 3 + (i % 4), 0, 7); c.fill(); } }
+    if (style.motif === 'modern') { const s = 64; for (let x = 0; x < W; x += s) { c.fillStyle = (x / s) % 2 ? style.panel : style.accent; c.beginPath(); c.moveTo(x, H * 0.12); c.lineTo(x + s, H * 0.12); c.lineTo(x + s / 2, H * 0.12 + s * 0.7); c.fill(); } }
+    if (style.motif === 'deco') { for (let x = W * 0.25; x < W; x += W / 2) { c.fillStyle = style.accent; c.fillRect(x - 3, H * 0.1, 6, wainscot - H * 0.1 - 20); c.fillRect(x - 14, H * 0.1, 3, wainscot * 0.4); c.fillRect(x + 11, H * 0.1, 3, wainscot * 0.4); } }
+    if (style.motif === 'arches') { c.strokeStyle = style.accent; c.lineWidth = 5; c.beginPath(); c.arc(W / 2, H * 0.4, W * 0.3, Math.PI, 0); c.stroke(); for (let x = 30; x < W; x += 60) { c.fillStyle = shadeHex(style.panel, 0.25); c.beginPath(); c.ellipse(x, H * 0.12, 9, 5, 0.6, 0, 7); c.fill(); } }
+    if (style.motif === 'glass') { c.fillStyle = 'rgba(31,90,68,.12)'; c.fillRect(W * 0.15, H * 0.14, W * 0.7, wainscot * 0.62); c.fillStyle = '#c9a227'; c.fillRect(0, H * 0.1, W, 3); c.fillStyle = '#1f5a44'; c.fillRect(0, H * 0.1 + 5, W, 3); }
+    if (style.motif === 'pilasters') { c.fillStyle = shadeHex(style.wall, -0.04); c.fillRect(W * 0.46, H * 0.08, W * 0.08, wainscot - H * 0.08); c.fillStyle = style.accent; c.beginPath(); c.arc(W * 0.2, H * 0.35, 14, 0, 7); c.arc(W * 0.8, H * 0.35, 14, 0, 7); c.fill(); }
+  }, 512, 512);
 }
-function register(){
- registerBustComponent(window.AFRAME);
- registerBustReferenceComponent(window.AFRAME);
- if(!window.AFRAME.components['gp-bounds'])window.AFRAME.registerComponent('gp-bounds',{
-  tick(){if(scene?.is('vr-mode'))return;const pos=this.el.getAttribute('position'),r=rig.getAttribute('position');const yaw=rig.object3D.rotation.y;const x=r.x+pos.x*Math.cos(yaw)+pos.z*Math.sin(yaw),z=r.z-pos.x*Math.sin(yaw)+pos.z*Math.cos(yaw);const cl=clampPosition({x,y:pos.y,z},{obstacles:window.GP_OBSTACLES||[]});if(cl.x!==x||cl.z!==z){const dx=cl.x-r.x,dz=cl.z-r.z;this.el.setAttribute('position',{x:dx*Math.cos(yaw)-dz*Math.sin(yaw),y:1.65,z:dx*Math.sin(yaw)+dz*Math.cos(yaw)});}}
- });
+function runnerTexture(style) {
+  return canvasTexture((c, W, H) => {
+    c.fillStyle = shadeHex(style.panel, -0.05); c.fillRect(0, 0, W, H);
+    c.fillStyle = style.accent; c.fillRect(W * 0.06, 0, 6, H); c.fillRect(W * 0.94 - 6, 0, 6, H);
+    c.strokeStyle = style.accent; c.lineWidth = 7; c.beginPath(); c.moveTo(W * 0.35, H * 0.68); c.lineTo(W * 0.5, H * 0.38); c.lineTo(W * 0.65, H * 0.68); c.stroke();
+  }, 256, 256);
 }
-function buildRoom(){
- entity('a-sky',{color:'#c8c8bc'},scene);
- // A single lightweight room, without remote models or texture dependencies.
- entity('a-box',{position:'0 -0.12 -4.5',width:18,height:.24,depth:27,color:'#c4b79c',roughness:1},scene);
- entity('a-box',{position:'-9 3 -4.5',width:.25,height:6,depth:27,color:'#dedbcf',roughness:1},scene);
- entity('a-box',{position:'9 3 -4.5',width:.25,height:6,depth:27,color:'#dedbcf',roughness:1},scene);
- entity('a-box',{position:'0 3 -18',width:18,height:6,depth:.25,color:'#325247',roughness:1},scene);
- entity('a-box',{position:'0 3 9',width:18,height:6,depth:.25,color:'#d8d5c7',roughness:1},scene);
- entity('a-box',{position:'0 6 -4.5',width:18,height:.18,depth:27,color:'#eeede4',roughness:1},scene);
- // Raised skirting and parquet seams give orientation without expensive assets.
- for(const x of [-8.83,8.83])entity('a-box',{position:`${x} .14 -4.5`,width:.07,height:.28,depth:26.7,color:'#667262'},scene);
- for(let z=-17;z<9;z+=1.4)entity('a-box',{position:`0 .008 ${z}`,width:17.7,height:.008,depth:.012,color:'#a99d84'},scene);
- for(let x=-8.4;x<9;x+=1.4)entity('a-box',{position:`${x} .007 -4.5`,width:.012,height:.008,depth:26.8,color:'#b3a68d'},scene);
- entity('a-plane',{position:'0 .012 -4.5',rotation:'-90 0 0',width:3.4,height:24,color:'#607164',material:'roughness: 1'},scene);
- for(let z=-14;z<8;z+=7){
-  entity('a-box',{position:`0 5.84 ${z}`,width:6.5,height:.06,depth:1.8,color:'#fff5d8',material:'shader: flat'},scene);
- }
- entity('a-light',{type:'ambient',intensity:.92,color:'#fff7e4'},scene);
- entity('a-light',{type:'directional',intensity:.65,color:'#fff3d6',position:'-3 5 4'},scene);
- const title=textTexture([{text:roomInfo?.name||'GALERIA PRESIDENCIAL',size:60,serif:true,color:'#eee7d7',gap:24},{text:(roomInfo?.years||'')+' · MUSEU DA REPÚBLICA',size:28,color:'#d7c493'}],{w:1500,h:300,pad:45,bg:'#325247'});
- plane(scene,{position:'0 4.4 -17.83',width:8.6,height:1.72,src:title});
- const note=textTexture([{text:'Bustos estilizados e provisórios.',size:41,serif:true},{text:'Selecione uma peça para conhecer e ouvir sua história.',size:26}],{w:1200,h:260,pad:40,bg:'#325247',color:'#e9e4d5'});
- plane(scene,{position:'0 2.95 -17.8',width:7,height:1.52,src:note});
- button(scene,'REVISAR A VISITA  →','0 1.4 -17.7',4,.68,()=>callbacks.quiz(),{dark:false});
- button(scene,'← SALA ANTERIOR','-5.7 1.4 -17.7',3.2,.65,()=>callbacks.room?.(-1));
- button(scene,'PRÓXIMA SALA →','5.7 1.4 -17.7',3.2,.65,()=>callbacks.room?.(1));
- // Benches leave a wide central route and sit outside the navigation bounds.
- for(const z of [-4,-11]){
-  for(const x of [-2.8,2.8]){
-   entity('a-box',{position:`${x} .46 ${z}`,width:1.35,height:.14,depth:1.6,color:'#775e42'},scene);
-   for(const off of [-.5,.5])entity('a-box',{position:`${x+off} .22 ${z}`,width:.1,height:.44,depth:1.3,color:'#34443d'},scene);
+function glowTexture(color) {
+  return canvasTexture((c, W, H) => { const g = c.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W / 2); g.addColorStop(0, hexA(color, 0.5)); g.addColorStop(0.6, hexA(color, 0.14)); g.addColorStop(1, hexA(color, 0)); c.fillStyle = g; c.fillRect(0, 0, W, H); }, 256, 256);
+}
+function routeTexture(current) {
+  return canvasTexture((c, W, H) => {
+    c.fillStyle = INK; c.fillRect(0, 0, W, H); c.strokeStyle = BRASS; c.lineWidth = 6; c.strokeRect(14, 14, W - 28, H - 28);
+    c.fillStyle = '#d7c493'; c.font = '600 30px Arial'; c.fillText('PERCURSO DO MUSEU', 50, 40 + 28);
+    c.font = '22px Arial'; c.fillStyle = '#e9e4d5'; c.fillText('Entrada → seis salas, uma descida por nível', 50, 104);
+    for (let i = 0; i < 6; i++) {
+      const x = 60, y = 150 + i * 92, cur = i + 1 === current;
+      c.fillStyle = cur ? '#d4b879' : 'rgba(255,255,255,.12)'; c.fillRect(x + i * 26, y, 640 - i * 26, 70);
+      c.fillStyle = cur ? INK : '#e9e4d5'; c.font = (cur ? '600 ' : '') + '28px Georgia'; c.fillText(String(i + 1).padStart(2, '0') + '  ' + ROOM_NAMES[i], x + i * 26 + 20, y + 46);
+      if (cur) { c.font = '600 20px Arial'; c.fillText('VOCÊ ESTÁ AQUI', x + 470, y + 26); }
+      if (i < 5) { c.fillStyle = '#d4b879'; c.font = '26px Arial'; c.fillText('↓', x + i * 26 + 6, y + 88); }
+    }
+  }, 800, 720);
+}
+function shadeHex(hex, f) { const n = parseInt(hex.slice(1), 16); let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; const m = f < 0 ? 0 : 255, t = Math.abs(f); r = Math.round(r + (m - r) * t); g = Math.round(g + (m - g) * t); b = Math.round(b + (m - b) * t); return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1); }
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; }
+
+/* ------------------------------------------------------------------ componentes */
+function register() {
+  const AFRAME = window.AFRAME;
+  registerBustComponent(AFRAME);
+  registerBustReferenceComponent(AFRAME);
+  if (!AFRAME.components['gp-sculpt']) AFRAME.registerComponent('gp-sculpt', {
+    schema: {president: {type: 'string'}},
+    init() { const entry = members.find(p => p.id === this.data.president); if (!entry) return; this.el.setObject3D('mesh', createSculptedBust(AFRAME.THREE, entry)); this.el.emit('bust-ready', {president: this.data.president}); },
+    remove() { this.el.removeObject3D('mesh'); }
+  });
+  if (!AFRAME.components['gp-visitor']) AFRAME.registerComponent('gp-visitor', {tick(t, dt) { tickVisitor(t, Math.min(0.05, (dt || 16) / 1000)); }});
+}
+
+/* ------------------------------------------------------------------ sala */
+function buildRoom() {
+  const style = ERA_STYLES[roomInfo?.id || 1] || ERA_STYLES[1];
+  const L = layout, len = L.entryZ - L.zEnd, midZ = (L.entryZ + L.zEnd) / 2, W = L.halfWidth * 2;
+  const walls = entity('a-entity', {class: 'gp-walls'}, exhibition);
+  const ceiling = entity('a-entity', {class: 'gp-ceiling'}, exhibition);
+  const signs = entity('a-entity', {class: 'gp-signs'}, exhibition);
+  const floorTex = floorTexture(style), wallTex = wallTexture(style), runTex = runnerTexture(style), glow = glowTexture(style.light);
+  // Piso do hall (clicável na visão elevada) e passadeira central com setas.
+  const floor = plane(exhibition, {position: `0 0 ${midZ}`, rotation: '-90 0 0', width: W, height: len, class: 'gp-interactive gp-floor', material: `shader: standard; roughness: .8; src: ${floorTex}; repeat: ${W / 2} ${len / 2}`});
+  floor.dataset.floor = 'hall';
+  plane(exhibition, {position: `0 .006 ${(L.entryZ - 1.2 + L.zEnd + 2.4) / 2}`, rotation: '-90 0 0', width: 2.2, height: len - 3.6, material: `shader: standard; roughness: .95; src: ${runTex}; repeat: 1 ${Math.round((len - 3.6) / 2.2)}`});
+  // Paredes laterais longas.
+  for (const s of [-1, 1]) box(walls, [s * (L.halfWidth + 0.15), 3, midZ], [0.3, 6, len + 0.3], style.wall, {src: wallTex, repeat: `${Math.round(len / 4)} 1`});
+  for (const s of [-1, 1]) box(walls, [s * (L.halfWidth - 0.02), 0.08, midZ], [0.05, 0.16, len], style.panel);
+  // Parede de entrada com vão da porta.
+  const eZ = L.entryZ + 0.15;
+  box(walls, [-(L.halfWidth + 1.2) / 2 - 0.0, 3, eZ], [L.halfWidth - 1.2, 6, 0.3], style.wall, {src: wallTex, repeat: '2 1'});
+  box(walls, [(L.halfWidth + 1.2) / 2, 3, eZ], [L.halfWidth - 1.2, 6, 0.3], style.wall, {src: wallTex, repeat: '2 1'});
+  box(walls, [0, (6 + DOOR_HEIGHT) / 2, eZ], [2.4, 6 - DOOR_HEIGHT, 0.3], style.wall);
+  // Parede do fundo com vão da escada (salas 1–5) ou parede inteira (sala 6).
+  const zW = L.zEnd - 0.15;
+  if (L.last) box(walls, [0, 3, zW], [W + 0.6, 6, 0.3], style.wall, {src: wallTex, repeat: '4 1'});
+  else {
+    const x0 = L.stair.x0, x1 = L.stair.x1;
+    box(walls, [(-L.halfWidth + x0) / 2, 3, zW], [x0 + L.halfWidth, 6, 0.3], style.wall, {src: wallTex, repeat: '1 1'});
+    box(walls, [(x1 + L.halfWidth) / 2, 3, zW], [L.halfWidth - x1, 6, 0.3], style.wall, {src: wallTex, repeat: '2 1'});
+    box(walls, [(x0 + x1) / 2, (6 + STAIR_CEILING) / 2, zW], [x1 - x0, 6 - STAIR_CEILING, 0.3], style.wall);
+    buildDescent(walls, ceiling, signs, style, floorTex, glow);
   }
- }
- // An exit and tutorial target remain available inside immersive sessions.
- const back=entity('a-entity',{position:'0 0 8.82',rotation:'0 180 0'},scene);
- button(back,'VOLTAR À ENTRADA','0 2.2 0',3,.65,()=>goHome());
- button(back,'SAIR DO MODO RV','0 1.3 0',3,.65,()=>scene.exitVR());
-}
-function addPortraits(){
- PRESIDENTS.forEach((p,i)=>{
-  const parent=entity('a-entity',{id:'exhibit-'+p.id,position:p.position.join(' '),rotation:`0 ${p.rotation} 0`,scale:'.52 .52 .52'},scene);
-  entity('a-box',{position:'0 0 -.08',width:2.65,height:3.05,depth:.12,color:'#f4eddd',roughness:1},parent);
-  entity('a-box',{position:'0 0 -.005',width:2.43,height:2.83,depth:.055,color:'#8e7951',metalness:.3,roughness:.6},parent);
-  // Assets are locally packaged; image dimensions are cropped in the asset step.
-  const image=plane(parent,{position:'0 0 .035',width:2.28,height:2.68,src:'#portrait-'+p.id,class:'gp-interactive',material:'shader: flat; side: front'});
-  image.addEventListener('click',()=>callbacks.detail(p.id));
-  image.addEventListener('mouseenter',()=>{image.setAttribute('scale','1.025 1.025 1');});
-  image.addEventListener('mouseleave',()=>{image.setAttribute('scale','1 1 1');});
-  const plaque=textTexture([{text:String(i+1).padStart(2,'0')+'  /  '+p.years,size:28,color:'#786a4f'},{text:p.name,size:47,serif:true},{text:p.era+'  ·  Selecione para conhecer',size:25}],{w:1100,h:300,pad:36});
-  const label=plane(parent,{position:'0 -1.93 .035',width:2.8,height:.76,src:plaque,class:'gp-interactive'});label.addEventListener('click',()=>callbacks.detail(p.id));
-  addBustStation(p,i);
-  // Clickable floor markers implement discrete locomotion for VR and desktop.
-  const marker=entity('a-circle',{position:`${p.view[0]} .026 ${p.view[2]}`,rotation:'-90 0 0',radius:.43,color:'#b89d69',material:'shader: flat; side: double',class:'gp-interactive'},scene);
-  marker.addEventListener('click',()=>goTo(p.id));
-  entity('a-ring',{position:`${p.view[0]} .03 ${p.view[2]}`,rotation:'-90 0 0','radius-inner':.47,'radius-outer':.5,color:'#e4d6b4',material:'shader: flat; side: double'},scene);
- });
+  // Teto, sanca e luminárias.
+  box(ceiling, [0, 6.05, midZ], [W + 0.6, 0.1, len + 0.6], '#f4efe3');
+  for (const s of [-1, 1]) box(ceiling, [s * (L.halfWidth - 0.1), 5.88, midZ], [0.2, 0.24, len], style.accent, {metal: 0.5, rough: 0.4});
+  // Pilastras e detalhes de cada era, entre as estações.
+  const rows = Math.ceil(members.length / 2);
+  for (let k = -1; k < rows; k++) {
+    const z = -(k + 0.5) * 5.4; if (z > L.entryZ - 0.5 || z < L.zEnd + 0.5) continue;
+    for (const s of [-1, 1]) {
+      const x = s * (L.halfWidth - 0.14);
+      if (style.motif === 'deco') { for (let t = 0; t < 3; t++) box(walls, [x, 3, z], [0.12 + t * 0.06, 6 - t * 0.5, 0.5 - t * 0.12], t ? style.accent : style.wall, {metal: t ? 0.4 : 0}); }
+      else if (style.motif === 'modern') box(walls, [x, 3, z], [0.12, 6, 0.12], style.panel);
+      else if (style.motif === 'glass') entity('a-box', {position: `${x} 3 ${z}`, width: 0.06, height: 5.4, depth: 1.6, material: 'color: #9cc7b6; opacity: .28; transparent: true; roughness: .1'}, walls);
+      else if (style.motif === 'concrete') box(walls, [x, 3, z], [0.24, 6, 0.9], '#bdb9b0');
+      else { box(walls, [x, 3, z], [0.18, 6, 0.55], shadeHex(style.wall, -0.03)); box(walls, [x, 5.6, z], [0.26, 0.3, 0.7], style.accent, {metal: 0.45, rough: 0.4}); box(walls, [x, 0.2, z], [0.26, 0.4, 0.7], style.panel); }
+    }
+  }
+  // Estações: busto como peça principal, pedestal, placa e luz.
+  members.forEach((p, i) => addStation(p, i, style, glow, signs));
+  // Bancos fora do corredor de circulação.
+  for (const b of L.benches) { box(exhibition, [b.x, 0.45, b.z], [b.width, 0.1, b.depth], '#6e5338', {rough: 0.6}); for (const off of [-0.8, 0.8]) box(exhibition, [b.x, 0.2, b.z + off], [b.width - 0.1, 0.4, 0.12], '#2f3d36'); }
+  // Portas.
+  for (const d of L.doors) buildDoor(d, style, signs);
+  // Totem de orientação com o mapa do percurso, ao lado da entrada.
+  const totem = entity('a-entity', {position: `-3.2 0 ${L.entryZ - 1.4}`}, exhibition);
+  box(totem, [0, 1.1, 0], [1.5, 2.2, 0.12], INK);
+  plane(totem, {position: '0 1.32 .065', width: 1.36, height: 1.22, src: routeTexture(roomInfo?.id || 1)});
+  const intro = textTexture([{text: 'SALA ' + String(roomInfo?.id || 1).padStart(2, '0') + ' · ' + (roomInfo?.years || ''), size: 30, color: '#8a754f', bold: true}, {text: roomInfo?.name || '', size: 54, serif: true}, {text: style.banner, size: 30}], {w: 1000, h: 300, pad: 40});
+  plane(totem, {position: '0 .48 .065', width: 1.36, height: 0.41, src: intro});
+  L.obstacles.push({x: -3.2, z: L.entryZ - 1.4, radius: 0.85, kind: 'totem'});
+  // Título da sala na parede do fundo.
+  const title = textTexture([{text: roomInfo?.name || 'GALERIA PRESIDENCIAL', size: 64, serif: true, color: '#efe8d8', gap: 18}, {text: (roomInfo?.years || '') + ' · ' + style.banner.toUpperCase(), size: 28, color: '#d7c493'}], {w: 1600, h: 280, pad: 46, bg: style.panel});
+  plane(signs, {position: `2.2 4.55 ${L.zEnd + 0.02}`, width: 6.6, height: 1.16, src: title, material: 'shader: flat; side: front'});
+  // Luz: céu/solo e luz principal quente, ajustadas por era.
+  entity('a-light', {type: 'hemisphere', color: style.light, groundColor: '#4a4234', intensity: 0.75 * style.sky}, exhibition);
+  entity('a-light', {type: 'directional', color: style.light, intensity: 0.95 * style.sky, position: '-2 6 4'}, exhibition);
+  entity('a-light', {type: 'ambient', color: '#fff6e6', intensity: 0.25}, exhibition);
 }
 
-let selectedBust=null;
-function addBustStation(p,index){
- const x=p.position[0]<0?-7.05:7.05;
- const station=entity('a-entity',{id:'bust-station-'+p.id,position:`${x} 0 ${p.position[2]}`,rotation:`0 ${p.rotation} 0`},scene);
- (window.GP_OBSTACLES ||= []).push({x,z:p.position[2],radius:0.9});
- entity('a-cylinder',{position:'0 .045 0',height:.09,radius:.8,color:'#58685c','segments-radial':48},station);
- entity('a-box',{position:'0 .5 0',width:1.06,height:.84,depth:.86,color:'#e8e1d1',roughness:1},station);
- entity('a-box',{position:'0 .95 0',width:1.16,height:.1,depth:.98,color:'#677065',roughness:.8},station);
- const mount=entity('a-entity',{id:'bust-'+p.id,position:'0 1.01 0',rotation:'0 0 0','gp-bust':`president: ${p.id}; external: ${p.model||''}`,class:'gp-interactive'},station);
- mount.addEventListener('click',()=>{selectedBust=p.id;callbacks.detail(p.id);});
- mount.addEventListener('mouseenter',()=>{document.body.style.cursor='pointer';});
- mount.addEventListener('mouseleave',()=>{document.body.style.cursor='';});
- const title=textTexture([{text:String(index+1).padStart(2,'0')+'  ·  '+p.name,size:39,serif:true,gap:8},{text:p.years,size:25,gap:6},{text:'Busto estilizado · versão provisória',size:21,color:'#7a6744'}],{w:1000,h:220,pad:27});
- const plaque=plane(station,{position:'0 .57 .439',width:1,height:.22,src:title,class:'gp-interactive'});plaque.addEventListener('click',()=>callbacks.detail(p.id));
- button(station,'↶  GIRAR','-.32 .33 .445',.29,.11,()=>rotateBust(p.id,-30));
- button(station,'OUVIR / LER','0 .33 .445',.29,.11,()=>callbacks.detail(p.id),{dark:true});
- button(station,'GIRAR  ↷','.32 .33 .445',.29,.11,()=>rotateBust(p.id,30));
- const reference=entity('a-entity',{id:'bust-reference-'+p.id,position:'1.08 .86 .37','busto-referencia':`presidente: ${p.id}; largura: .74`},station);
- reference.addEventListener('busto-referencia-erro',event=>{
-  console.error('Falha ao carregar referência visual 2D para '+p.id+':',event.detail.message);
-  const fallback=textTexture([{text:'REFERÊNCIA VISUAL 2D',size:32,bold:true},{text:'Não foi possível carregar esta imagem.',size:24}],{w:800,h:1000,pad:50,bg:'#efe8d8'});
-  reference.setAttribute('geometry',{primitive:'plane',width:.74,height:.92});
-  reference.setAttribute('material',{shader:'flat',side:'double',src:fallback});
- });
- const referenceLabel=textTexture([{text:'REFERÊNCIA 2D · CONCEITO DE IA',size:20,bold:true},{text:'Não é modelo 3D nem textura facial',size:17}],{w:900,h:180,pad:18,bg:'#efe8d8'});
- plane(station,{position:'1.08 1.49 .37',width:.88,height:.18,src:referenceLabel});
+function addStation(p, i, style, glow, signs) {
+  const s = layout.stations[i];
+  const st = entity('a-entity', {id: 'bust-station-' + p.id, position: `${s.x} 0 ${s.z}`, rotation: `0 ${s.rotation} 0`}, exhibition);
+  plane(st, {position: '0 .012 .9', rotation: '-90 0 0', width: 2.8, height: 2.8, material: `shader: flat; transparent: true; opacity: 1; depthWrite: false; src: ${glow}`});
+  box(st, [0, 0.06, 0], [1.16, 0.12, 1.16], style.panel, {rough: 0.6});
+  box(st, [0, 0.64, 0], [0.86, 1.04, 0.86], STONE, {rough: 0.85});
+  box(st, [0, 1.1, 0], [0.9, 0.06, 0.9], style.accent, {metal: 0.6, rough: 0.35});
+  box(st, [0, 1.16, 0], [0.98, 0.07, 0.98], shadeHex(STONE, 0.05), {rough: 0.8});
+  const ring = entity('a-ring', {position: '0 .02 0', rotation: '-90 0 0', 'radius-inner': 0.98, 'radius-outer': 1.06, material: `shader: flat; color: ${style.accent}; side: double`, visible: false}, st);
+  state.stationRings[i] = ring;
+  const mount = entity('a-entity', {id: 'bust-' + p.id, position: '0 1.2 0', scale: '.66 .66 .66', 'gp-sculpt': `president: ${p.id}`, class: 'gp-interactive'}, st);
+  onSelect(mount, () => { state.selectedBust = p.id; callbacks.detail(p.id); });
+  mount.addEventListener('mouseenter', () => { document.body.style.cursor = 'pointer'; ring.setAttribute('visible', true); });
+  mount.addEventListener('mouseleave', () => { document.body.style.cursor = ''; if (state.near?.index !== i) ring.setAttribute('visible', false); });
+  const reviewed = REVIEWED_BUSTS.includes(p.id);
+  const plaque = textTexture([
+    {text: String(i + 1).padStart(2, '0') + '  ·  ' + p.years, size: 30, color: '#d7c493', bold: true, gap: 10},
+    {text: p.name, size: 52, serif: true, color: '#f3eee0', gap: 14},
+    {text: 'Busto estilizado provisório' + (reviewed ? ' · piloto revisado' : ''), size: 22, color: '#c9bfa6', gap: 10},
+    {text: 'Aproxime-se: E / toque para ouvir e ler', size: 24, color: '#d7c493'}
+  ], {w: 1000, h: 400, pad: 40, bg: INK, border: style.accent});
+  const label = plane(st, {position: '0 .74 .435', width: 0.74, height: 0.3, src: plaque, material: 'shader: flat; side: front', class: 'gp-interactive'});
+  onSelect(label, () => callbacks.detail(p.id));
+  // Luminária quente sobre a peça.
+  entity('a-cylinder', {position: '0 5.93 .2', radius: 0.32, height: 0.05, material: `shader: flat; color: ${style.light}`}, st);
 }
-export function rotateBust(id,delta=30){
- const target=document.getElementById('bust-'+id);if(!target)return false;
- selectedBust=id;const rotation=target.getAttribute('rotation');target.setAttribute('rotation',{x:0,y:(rotation.y+delta)%360,z:0});return true;
-}
-export function resetBust(id){const target=document.getElementById('bust-'+id);if(target)target.setAttribute('rotation','0 0 0');}
 
-export function initializeScene(handlers,members=INITIAL_PRESIDENTS,room=null){
- callbacks=handlers;PRESIDENTS=members;roomInfo=room;
- if(!window.AFRAME){callbacks.error('A biblioteca da sala 3D não carregou. Você pode explorar todos os painéis em texto.');return;}
- const gl=document.createElement('canvas');if(!gl.getContext('webgl2')&&!gl.getContext('webgl')){callbacks.error('O dispositivo não disponibilizou WebGL. A coleção em texto continua acessível.');return;}
- register();
- scene=entity('a-scene',{embedded:'',renderer:'antialias: true; colorManagement: true; sortObjects: true; physicallyCorrectLights: false','vr-mode-ui':'enabled: false','device-orientation-permission-ui':'enabled: false','loading-screen':'enabled: false',webxr:'referenceSpaceType: local-floor; optionalFeatures: local-floor, bounded-floor',background:'color: #d2cec1'},$('scene-container'));
- assets=entity('a-assets',{timeout:15000},scene);
- // Portrait assets are installed per active room inside buildExhibition.
- buildExhibition();
- rig=entity('a-entity',{id:'camera-rig',position:'0 0 6.7'},scene);
-  camera=entity('a-camera',{id:'visitor-camera',position:'0 2.0 -3.5',rotation:'15 0 0','look-controls':'pointerLockEnabled: false; touchEnabled: true','wasd-controls':'acceleration: 16','gp-bounds':''},rig);
-  const visitorAvatar=entity('a-entity',{id:'visitor-avatar',position:'0 -2.0 3.5'},camera);
-  entity('a-cylinder',{id:'visitor-avatar-body',position:'0 0.9 0',radius:0.35,height:1.8,color:'#233e34'},visitorAvatar);
-  entity('a-sphere',{id:'visitor-avatar-head',position:'0 2.0 0',radius:0.32,color:'#c99a73'},visitorAvatar);
-  entity('a-box',{id:'visitor-avatar-shoes',position:'0 0.15 0',width:0.5,height:0.12,depth:0.7,color:'#3a2a1a'},visitorAvatar);
- entity('a-entity',{id:'mouse-cursor',cursor:'rayOrigin: mouse; fuse: false',raycaster:'objects: .gp-interactive; far: 24'},scene);
- entity('a-entity',{'laser-controls':'hand: right; model: false',raycaster:'objects: .gp-interactive; far: 24; lineColor: #c9af76'},rig);
- entity('a-entity',{'laser-controls':'hand: left; model: false',raycaster:'objects: .gp-interactive; far: 24; lineColor: #c9af76'},rig);
- const gaze=entity('a-entity',{id:'gaze-cursor',position:'0 0 -1',geometry:'primitive: ring; radiusInner: 0.008; radiusOuter: 0.012',material:'color: #d4b879; shader: flat',visible:false,raycaster:'objects: .gp-interactive; far: 24; enabled: false'},camera);
- const onReady=()=>callbacks.ready();scene.addEventListener('loaded',onReady,{once:true});if(scene.hasLoaded)onReady();
- scene.addEventListener('render-target-loaded',()=>callbacks.rendered?.(),{once:true});
- scene.addEventListener('enter-vr',()=>{
-  currentMode='vr';$('mouse-cursor').setAttribute('raycaster','enabled',false);camera.setAttribute('wasd-controls','enabled',false);
-  gaze.setAttribute('visible',true);gaze.setAttribute('cursor','fuse: true; fuseTimeout: 1800');gaze.setAttribute('raycaster','enabled',true);
-  callbacks.xr(true);
- });
- scene.addEventListener('exit-vr',()=>{currentMode='desktop';$('mouse-cursor').setAttribute('raycaster','enabled',true);camera.setAttribute('wasd-controls','enabled',true);gaze.setAttribute('visible',false);gaze.removeAttribute('cursor');gaze.setAttribute('raycaster','enabled',false);closeXR();callbacks.xr(false);});
- document.addEventListener('keydown',e=>{if(e.code==='Escape')closeXR();if(selectedBust&&!document.querySelector('dialog[open]')){if(e.code==='KeyQ')rotateBust(selectedBust,-15);if(e.code==='KeyE')rotateBust(selectedBust,15);}});
+function buildDoor(d, style, signs) {
+  const y = d.y ?? 0, facing = d.facing;
+  // facing 0 = porta na parede do fundo, vista de frente por quem caminha para -z.
+  const g = entity('a-entity', {position: `${d.x} ${y} ${d.z + (facing === 0 ? 0.02 : -0.02)}`, rotation: `0 ${facing === 0 ? 0 : 180} 0`}, exhibition);
+  const w = d.width, frame = d.kind.startsWith('elevator') ? '#8d8f8a' : style.accent;
+  box(g, [-w / 2 - 0.06, DOOR_HEIGHT / 2, 0.06], [0.12, DOOR_HEIGHT, 0.14], frame, {metal: 0.6, rough: 0.35});
+  box(g, [w / 2 + 0.06, DOOR_HEIGHT / 2, 0.06], [0.12, DOOR_HEIGHT, 0.14], frame, {metal: 0.6, rough: 0.35});
+  box(g, [0, DOOR_HEIGHT + 0.06, 0.06], [w + 0.24, 0.12, 0.14], frame, {metal: 0.6, rough: 0.35});
+  const labels = {
+    stairs: ['ESCADA ↓', 'Descida para a Sala ' + String(layout.roomId + 1).padStart(2, '0')],
+    down: ['SALA ' + String(layout.roomId + 1).padStart(2, '0') + ' →', ROOM_NAMES[layout.roomId] || ''],
+    elevator: ['ELEVADOR ACESSÍVEL', 'Direto para a Sala ' + String(layout.roomId + 1).padStart(2, '0')],
+    'elevator-up': ['ELEVADOR ACESSÍVEL', 'Subir para a Sala ' + String(layout.roomId - 1).padStart(2, '0')],
+    up: ['↑ SUBIR', 'Escada para a Sala ' + String(layout.roomId - 1).padStart(2, '0')],
+    lobby: ['ENTRADA DO MUSEU', 'Voltar ao início'],
+    finish: ['FIM DO PERCURSO', 'Voltar à entrada do museu']
+  }[d.kind];
+  const sign = textTexture([{text: labels[0], size: 46, bold: true, color: '#f3eee0', gap: 8}, {text: labels[1], size: 28, color: '#d7c493'}], {w: 900, h: 200, pad: 30, bg: INK, align: 'center'});
+  plane(signs.parentNode === exhibition ? g : g, {position: `0 ${DOOR_HEIGHT + 0.42} .14`, width: Math.max(1.6, w), height: 0.36, src: sign, material: 'shader: flat; side: front'});
+  const hit = plane(g, {position: `0 ${DOOR_HEIGHT / 2} .2`, width: w, height: DOOR_HEIGHT, material: 'shader: flat; transparent: true; opacity: 0; depthWrite: false', class: 'gp-interactive'});
+  onSelect(hit, () => clickDoor(d));
+  if (d.kind.startsWith('elevator')) {
+    for (const s of [-1, 1]) box(g, [s * w / 4, DOOR_HEIGHT / 2, 0.03], [w / 2 - 0.02, DOOR_HEIGHT, 0.05], '#b9bcb6', {metal: 0.7, rough: 0.3});
+    box(g, [w / 2 + 0.35, 1.1, 0.05], [0.16, 0.3, 0.04], '#2f3a35');
+    entity('a-circle', {position: `${w / 2 + 0.35} 1.12 .08`, radius: 0.045, material: `shader: flat; color: ${style.light}`}, g);
+    return;
+  }
+  // Folha articulada (abre ao interagir).
+  const hinge = entity('a-entity', {position: `${-w / 2} 0 0.04`}, g);
+  const leafW = d.kind === 'stairs' ? w : w;
+  box(hinge, [leafW / 2, DOOR_HEIGHT / 2, 0], [leafW - 0.04, DOOR_HEIGHT - 0.04, 0.06], style.panel, {rough: 0.6});
+  box(hinge, [leafW / 2, DOOR_HEIGHT * 0.62, 0.035], [leafW * 0.7, DOOR_HEIGHT * 0.5, 0.012], shadeHex(style.panel, 0.12));
+  box(hinge, [leafW - 0.18, 1.05, 0.07], [0.05, 0.22, 0.05], BRASS, {metal: 0.7, rough: 0.3});
+  state.doorLeaves.set(d.id, {hinge, target: state.open.has(d.id) ? 1 : 0, value: state.open.has(d.id) ? 1 : 0});
+  if (d.kind === 'lobby' || d.kind === 'up' || d.kind === 'finish') entity('a-plane', {position: `0 ${DOOR_HEIGHT / 2} -.03`, width: w, height: DOOR_HEIGHT, material: 'shader: flat; color: #0e1512; side: double'}, g);
 }
-export function applyVisitorAvatar(colors={}){
-  const body=document.getElementById('visitor-avatar-body');
-  const head=document.getElementById('visitor-avatar-head');
-  const shoes=document.getElementById('visitor-avatar-shoes');
-  if(body&&colors.outfit)body.setAttribute('color',colors.outfit);
-  if(head&&colors.skin)head.setAttribute('color',colors.skin);
-  if(shoes&&colors.shoes)shoes.setAttribute('color',colors.shoes);
-}
-export function setMovement(enabled){if(camera){camera.setAttribute('wasd-controls','enabled',enabled&&currentMode!=='vr');camera.setAttribute('look-controls','enabled',enabled);}}
-export function isXR(){return !!scene?.is('vr-mode');}
-export function goHome(){goTo(null);}
-export function goTo(id){
- if(!rig||!camera)return false;
- closeXR();const p=PRESIDENTS.find(p=>p.id===id),point=p?p.view:[0,0,6.7],yaw=p?p.heading:0;
- rig.setAttribute('position',point.join(' '));rig.setAttribute('rotation',`0 ${yaw} 0`);camera.setAttribute('position','0 2.0 -3.5');camera.setAttribute('rotation','15 0 0');
- const look=camera.components['look-controls'];if(look&&!isXR()){look.yawObject.rotation.y=0;look.pitchObject.rotation.x=0;}
- selectedBust=p?.id||null;callbacks.location(p||null);return true;
-}
-function placeOverlay(){
- closeXR();overlay=entity('a-entity',{id:'xr-info'},scene);
- const v=new window.AFRAME.THREE.Vector3(),dir=new window.AFRAME.THREE.Vector3();camera.object3D.getWorldPosition(v);camera.getObject3D('camera').getWorldDirection(dir);dir.y=0;dir.normalize();
- overlay.object3D.position.copy(v).addScaledVector(dir,2.8);overlay.object3D.position.y=v.y+.1;overlay.object3D.lookAt(v.x,v.y+.1,v.z);overlay.object3D.scale.set(.75,.75,.75);
- return overlay;
-}
-export function closeXR(){if(overlay){
- // Dispose only the transient overlay's geometry. The cached texture assets are shared.
- overlay.object3D.traverse(o=>{if(o.isMesh){o.geometry?.dispose();const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{m?.map?.dispose();m?.dispose();});}});overlay.remove();overlay=null;assets.querySelectorAll('[data-xr-transient]').forEach(c=>c.remove());
-}}
-export function showXRDetail(p,index){
- const root=placeOverlay();
- const tex=textTexture([{text:p.era.toUpperCase(),size:23,color:'#8a754f',gap:15},{text:p.name,size:57,serif:true,gap:8},{text:p.years,size:31,color:'#8a754f',gap:25},{text:p.summary,size:31,lineHeight:42,gap:20},{text:p.milestone,size:32,serif:true,gap:12},{text:p.detail,size:27,lineHeight:35}],{w:1100,h:1100,pad:55});
- plane(root,{position:'0 .2 0',width:3.4,height:3.4,src:tex});
- button(root,'OUVIR HISTÓRIA','0 -2.2 .02',2.5,.3,()=>callbacks.narrate?.(p));
- button(root,'← ANTERIOR','-1.15 -1.8 .02',1.04,.25,()=>callbacks.detail(PRESIDENTS[(index+PRESIDENTS.length-1)%PRESIDENTS.length].id));
- button(root,'FECHAR','0 -1.8 .02',1,.25,()=>closeXR(),{dark:true});
- button(root,'PRÓXIMO →','1.15 -1.8 .02',1.04,.25,()=>callbacks.detail(PRESIDENTS[(index+1)%PRESIDENTS.length].id));
-}
-export function showXRQuiz(state,handlers){
- const root=placeOverlay();
- if(state.complete){
-  const tex=textTexture([{text:'REVISÃO CONCLUÍDA',size:29,color:'#8a754f'},{text:`${state.score} de ${state.total} acertos`,size:64,serif:true},{text:'Você pode revisitar os painéis e tentar novamente. O quiz é uma revisão, não uma avaliação escolar.',size:35,lineHeight:49}],{w:1100,h:700,pad:60});
-  plane(root,{width:3.4,height:2.16,src:tex});button(root,'REFAZER QUIZ','-.87 -1.35 .02',1.6,.38,handlers.restart,{dark:true});button(root,'VOLTAR À SALA','.87 -1.35 .02',1.6,.38,closeXR);return;
- }
- const q=state.current,feedback=state.answered?((state.answers[state.index]===q.answer?'Resposta correta. ':'Resposta incorreta. ')+q.explanation):'Selecione uma alternativa para responder.';
- const tex=textTexture([{text:`QUESTÃO ${state.index+1} DE ${state.total}`,size:25,color:'#8a754f'},{text:q.question,size:43,serif:true,lineHeight:55}],{w:1100,h:390,pad:48});
- plane(root,{position:'0 1.05 0',width:3.4,height:1.2,src:tex});
- q.options.forEach((o,i)=>button(root,`${String.fromCharCode(65+i)}  ·  ${o}` ,`0 ${.12-i*.42} .02`,3.4,.36,()=>handlers.answer(i),{dark:state.answered&&i===q.answer}));
- const feed=textTexture([{text:feedback,size:28,lineHeight:37}],{w:1100,h:280,pad:35});plane(root,{position:'0 -1.45 0',width:3.4,height:.87,src:feed});
- button(root,'VOLTAR À SALA','-.9 -2.08 .03',1.55,.32,closeXR);
- if(state.answered)button(root,state.index===state.total-1?'VER RESULTADO':'PRÓXIMA →','.9 -2.08 .03',1.55,.32,handlers.next,{dark:true});
-}
-export async function enterXR(){if(!scene)throw new Error('A sala ainda não está pronta.');await scene.enterVR();}
-export async function supportsXR(){try{return !!(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr'));}catch{return false;}}
-export async function toggleFullscreen(){const el=document.querySelector('.gallery');if(document.fullscreenElement)await document.exitFullscreen();else if(el.requestFullscreen)await el.requestFullscreen();else throw new Error('Tela cheia não disponível neste navegador.');}
-export function getScene(){return scene;}
 
-function buildExhibition(){
- const actualScene=scene;exhibition=entity('a-entity',{id:'active-exhibition'},scene);
- for(const p of PRESIDENTS){if(!p.image)continue;const img=document.createElement('img');img.id='portrait-'+p.id;img.src=p.image;img.crossOrigin='anonymous';img.dataset.portrait='true';assets.append(img);}
- scene=exhibition;buildRoom();addPortraits();scene=actualScene;
+function buildDescent(walls, ceiling, signs, style, floorTex, glow) {
+  const L = layout, x0 = L.stair.x0, x1 = L.stair.x1, cx = (x0 + x1) / 2, sw = x1 - x0;
+  const stairs = entity('a-entity', {class: 'gp-stairs'}, exhibition);
+  for (let k = 0; k < STAIR_STEPS; k++) {
+    const top = -LEVEL_DROP * (k + 1) / STAIR_STEPS, z = L.zEnd - (k + 0.5) * STAIR_RUN;
+    box(stairs, [cx, (top - LEVEL_DROP - 0.1) / 2, z], [sw, top + LEVEL_DROP + 0.1, STAIR_RUN], k % 2 ? STONE : shadeHex(STONE, -0.04), {rough: 0.85});
+    box(stairs, [cx, top + 0.005, z + STAIR_RUN / 2 - 0.04], [sw, 0.012, 0.06], style.accent, {metal: 0.5, rough: 0.4});
+  }
+  const sLen = L.zEnd - L.landingZ1, sMid = (L.zEnd + L.landingZ1) / 2;
+  for (const x of [x0 - 0.15, x1 + 0.15]) box(walls, [x, (STAIR_CEILING - LEVEL_DROP) / 2, sMid], [0.3, STAIR_CEILING + LEVEL_DROP, sLen], style.wall);
+  for (const x of [x0 + 0.08, x1 - 0.08]) entity('a-cylinder', {position: `${x} ${0.9 - LEVEL_DROP / 2} ${sMid}`, rotation: `${90 - Math.atan2(LEVEL_DROP, sLen) * 180 / Math.PI} 0 0`, radius: 0.025, height: Math.hypot(sLen, LEVEL_DROP), material: `color: ${BRASS}; metalness: .7; roughness: .3`}, stairs);
+  box(ceiling, [cx, STAIR_CEILING + 0.05, sMid], [sw + 0.6, 0.1, sLen + 0.02], '#f4efe3');
+  // Patamar.
+  const lx0 = L.landing.x0, lx1 = L.landing.x1, lMid = (L.landingZ0 + L.landingZ1) / 2, lLen = L.landingZ1 - L.landingZ0, lw = lx1 - lx0, ly = -LEVEL_DROP, top = ly + L.landing.ceiling;
+  const lf = plane(exhibition, {position: `${(lx0 + lx1) / 2} ${ly + 0.002} ${lMid}`, rotation: '-90 0 0', width: lw, height: lLen, class: 'gp-interactive gp-floor', material: `shader: standard; roughness: .8; src: ${floorTex}; repeat: ${lw / 2} ${lLen / 2}`});
+  lf.dataset.floor = 'landing';
+  box(walls, [lx0 - 0.15, (ly + top) / 2, lMid], [0.3, top - ly, lLen + 0.3], style.wall);
+  box(walls, [lx1 + 0.15, (ly + top) / 2, lMid], [0.3, top - ly, lLen + 0.3], style.wall);
+  box(walls, [(lx0 + lx1) / 2, (ly + top) / 2, L.landingZ0 - 0.15], [lw + 0.6, top - ly, 0.3], style.wall);
+  box(walls, [(lx0 + x0) / 2, (ly + top) / 2, L.landingZ1 + 0.15], [x0 - lx0, top - ly, 0.3], style.wall);
+  box(walls, [(x1 + lx1) / 2, (ly + top) / 2, L.landingZ1 + 0.15], [lx1 - x1, top - ly, 0.3], style.wall);
+  box(ceiling, [(lx0 + lx1) / 2, top + 0.05, lMid], [lw + 0.6, 0.1, lLen + 0.6], '#f4efe3');
+  entity('a-cylinder', {position: `${(lx0 + lx1) / 2} ${top - 0.04} ${lMid}`, radius: 0.35, height: 0.05, material: `shader: flat; color: ${style.light}`}, exhibition);
+  entity('a-light', {type: 'point', color: style.light, intensity: 0.8, distance: 7, position: `${(lx0 + lx1) / 2} ${top - 0.4} ${lMid}`}, exhibition);
+  const back = textTexture([{text: '↑ VOLTAR · SALA ' + String(L.roomId).padStart(2, '0'), size: 40, bold: true, color: '#f3eee0', gap: 6}, {text: 'Suba a escada para retornar', size: 26, color: '#d7c493'}], {w: 900, h: 180, pad: 28, bg: INK, align: 'center'});
+  plane(signs, {position: `${(lx1 + x1) / 2 + 0.05} ${ly + 1.9} ${L.landingZ1 - 0.01}`, rotation: '0 180 0', width: 1.1, height: 0.24, src: back, material: 'shader: flat; side: front'});
 }
-export function switchRoom(members,room){
- if(!scene||!assets)return false;closeXR();selectedBust=null;setMovement(false);
- if(exhibition){
- const textures=new Set(),materials=new Set(),geometries=new Set();
- exhibition.object3D.traverse(o=>{if(o.isMesh){geometries.add(o.geometry);for(const m of (Array.isArray(o.material)?o.material:[o.material])){if(m){materials.add(m);if(m.map)textures.add(m.map);}}}});
- exhibition.remove();geometries.forEach(g=>g?.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());
- }
- assets.querySelectorAll('canvas,img[data-portrait]').forEach(e=>e.remove());
- PRESIDENTS=members;roomInfo=room;window.GP_OBSTACLES=[];buildExhibition();goHome();return true;
+
+/* ------------------------------------------------------------------ avatar e câmera */
+function buildVisitor() {
+  const THREE = window.AFRAME.THREE;
+  if (avatar) { visitorEl.removeObject3D('mesh'); avatar.dispose(); }
+  avatar = buildAvatar(THREE, avatarData || {});
+  visitorEl.setObject3D('mesh', avatar.group);
+  if (!nameTag) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    nameTag = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, depthTest: false, transparent: true}));
+    nameTag.scale.set(0.9, 0.225, 1); nameTag.renderOrder = 10; nameTag.userData.canvas = c;
+  }
+  const c = nameTag.userData.canvas, ctx = c.getContext('2d'); ctx.clearRect(0, 0, 512, 128);
+  ctx.fillStyle = 'rgba(25,63,54,.88)'; roundRect(ctx, 40, 22, 432, 84, 42); ctx.fill(); ctx.strokeStyle = BRASS; ctx.lineWidth = 4; ctx.stroke();
+  ctx.fillStyle = '#f3eee0'; ctx.font = '600 46px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((avatarData?.displayName || 'Visitante').slice(0, 18), 256, 66);
+  nameTag.material.map.needsUpdate = true; nameTag.position.set(0, avatar.height + 0.28, 0);
+  avatar.group.add(nameTag);
 }
-export function showXRNarration(p,caption,handlers){
- if(!isXR())return;const root=placeOverlay();
- const tex=textTexture([{text:p.name,size:53,serif:true},{text:'DRAMATIZAÇÃO EDUCATIVA · VOZ SINTÉTICA',size:24,color:'#8a754f'},{text:caption,size:36,lineHeight:49}],{w:1100,h:700,pad:55});
- plane(root,{width:3.4,height:2.16,src:tex});button(root,'PAUSAR','-1.15 -1.4 .02',1.04,.32,handlers.pause);button(root,'CONTINUAR','0 -1.4 .02',1.04,.32,handlers.play);button(root,'VOLTAR','1.15 -1.4 .02',1.04,.32,handlers.back);
+function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+
+function applyCutaway() {
+  const iso = state.mode === 'iso';
+  scene.querySelectorAll('.gp-ceiling').forEach(e => { e.object3D.visible = !iso; });
+  scene.querySelectorAll('.gp-signs').forEach(e => { e.object3D.visible = !iso; });
+  scene.querySelectorAll('.gp-walls').forEach(e => { e.object3D.scale.y = iso ? 0.22 : 1; });
+  cameraEl?.setAttribute('camera', 'fov', FOV[state.mode]);
 }
+
+function tickVisitor(t, dt) {
+  if (!layout || !avatar) return;
+  if (scene.is('vr-mode')) { rig.object3D.position.set(state.pos.x, state.visY, state.pos.z); return; }
+  // Giro de câmera pelo teclado.
+  const turn = input.turn(); if (turn) state.yaw += turn * TURN_SPEED * dt;
+  // Direção desejada: teclado/joystick ou caminho automático.
+  const axis = input.axis(); let desired = {x: 0, z: 0};
+  if (Math.hypot(axis.forward, axis.right) > 0) { state.path = null; const d = moveDirection(axis, state.yaw); desired = {x: d.x * WALK_SPEED, z: d.z * WALK_SPEED}; }
+  else if (state.path?.length && state.enabled) {
+    const wp = state.path[0], dx = wp.x - state.pos.x, dz = wp.z - state.pos.z, dist = Math.hypot(dx, dz);
+    if (dist < 0.18) { state.path.shift(); if (!state.path.length) { state.path = null; state.onArrive?.(); state.onArrive = null; } }
+    else { const sp = Math.min(WALK_SPEED, dist * 4 + 0.6); desired = {x: dx / dist * sp, z: dz / dist * sp}; }
+  }
+  state.vel = stepVelocity(state.vel, desired, dt);
+  const before = state.pos;
+  const moved = moveVisitor(layout, before, state.vel.x * dt, state.vel.z * dt, state.open);
+  const speed = Math.hypot(moved.x - before.x, moved.z - before.z) / dt;
+  if (moved.blocked && state.path) { state.path = null; callbacks.notice?.('Caminho bloqueado. Use o teclado ou o joystick.'); }
+  if (moved.blocked) state.vel = {x: 0, z: 0};
+  state.pos = {x: moved.x, y: moved.y, z: moved.z};
+  state.visY += (state.pos.y - state.visY) * Math.min(1, dt * 14);
+  if (state.mode === 'first') state.heading = state.yaw;
+  else if (speed > 0.08) state.heading = turnToward(state.heading, headingFor(state.vel.x, state.vel.z), 10 * dt);
+  avatar.group.position.set(0, 0, 0);
+  visitorEl.object3D.position.set(state.pos.x, state.visY, state.pos.z);
+  visitorEl.object3D.rotation.set(0, state.heading, 0);
+  avatar.update(dt, speed / WALK_SPEED, {reducedMotion});
+  // Câmera.
+  const pose = cameraPose(state.mode, {x: state.pos.x, y: state.visY, z: state.pos.z}, state.yaw, state.pitch[state.mode], state.zoom[state.mode], layout.volume, state.open);
+  if (!state.cam || reducedMotion) state.cam = {p: {...pose.position}, t: {...pose.target}};
+  else { const k = Math.min(1, dt * (state.mode === 'first' ? 30 : 10)); for (const key of ['p', 't']) { const src = key === 'p' ? pose.position : pose.target; for (const a of ['x', 'y', 'z']) state.cam[key][a] += (src[a] - state.cam[key][a]) * k; } }
+  // O grupo da entidade aponta +z para o alvo; a câmera olha para -z, por isso mira o ponto espelhado.
+  const cam = cameraEl.object3D, P = state.cam.p, T = state.cam.t; cam.position.set(P.x, P.y, P.z); cam.lookAt(2 * P.x - T.x, 2 * P.y - T.y, 2 * P.z - T.z);
+  visitorEl.object3D.visible = !pose.hideAvatar;
+  // Portas animadas.
+  for (const [, leaf] of state.doorLeaves) { if (leaf.value !== leaf.target) { leaf.value = reducedMotion ? leaf.target : leaf.value + Math.sign(leaf.target - leaf.value) * Math.min(Math.abs(leaf.target - leaf.value), dt * 2.4); leaf.hinge.object3D.rotation.y = -deg(100) * leaf.value; } }
+  // Proximidade (com folga de tempo para não pesar).
+  if (t - state.lastProbe > 120) {
+    state.lastProbe = t;
+    const near = nearestInteractable(layout, state.pos, state.mode === 'first' ? state.yaw : state.heading);
+    const key = near ? near.type + ':' + (near.index ?? near.id) : '';
+    if (key !== state.nearKey) {
+      if (state.near?.type === 'station') state.stationRings[state.near.index]?.setAttribute('visible', false);
+      state.near = near; state.nearKey = key;
+      if (near?.type === 'station') state.stationRings[near.index]?.setAttribute('visible', true);
+      callbacks.prompt?.(near ? promptFor(near) : null);
+    }
+    const zone = zoneAt(layout, state.pos);
+    if (zone !== state.zone) { state.zone = zone; callbacks.location?.({zone, room: layout.roomId}); if (zone !== 'hall' && !layout.last) prepareNext(); }
+  }
+  if (quality === 'alta' && t - state.lastLight > 400) {
+    state.lastLight = t;
+    const sorted = layout.stations.map(s => ({s, d: Math.hypot(s.x - state.pos.x, s.z - state.pos.z)})).sort((a, b) => a.d - b.d);
+    state.lights.forEach((l, i) => { const hit = sorted[i]; if (hit) { l.object3D.position.set(hit.s.x * 0.8, 3.1, hit.s.z); l.object3D.visible = true; } else l.object3D.visible = false; });
+  }
+}
+function promptFor(near) {
+  if (near.type === 'station') { const p = members[near.index]; return {text: 'Ouvir e ler · ' + p.name, action: 'Abrir ficha'}; }
+  const door = layout.doors.find(d => d.id === near.id);
+  const open = state.open.has(door.id);
+  return {
+    stairs: {text: open ? 'Fechar a porta da escada' : 'Abrir a porta da escada', action: open ? 'Fechar porta' : 'Abrir porta'},
+    down: {text: 'Abrir a porta e seguir para a Sala ' + String(door.target).padStart(2, '0'), action: 'Entrar na sala'},
+    elevator: {text: 'Elevador acessível para a Sala ' + String(door.target).padStart(2, '0'), action: 'Chamar elevador'},
+    'elevator-up': {text: 'Elevador acessível para a Sala ' + String(door.target).padStart(2, '0'), action: 'Chamar elevador'},
+    up: {text: 'Subir para a Sala ' + String(door.target).padStart(2, '0'), action: 'Subir'},
+    lobby: {text: 'Voltar à entrada do museu', action: 'Sair da sala'},
+    finish: {text: 'Fim do percurso · voltar à entrada', action: 'Concluir visita'}
+  }[door.kind];
+}
+function prepareNext() {
+  if (state.prepared || !callbacks.nextMembers) return; state.prepared = true;
+  const next = callbacks.nextMembers(layout.roomId + 1);
+  const run = () => { try { prepareBusts(window.AFRAME.THREE, next || []); } catch (e) { /* preparo é opcional */ } };
+  (window.requestIdleCallback || (f => setTimeout(f, 200)))(run);
+}
+
+function activateDoor(door) {
+  if (!door) return;
+  if (door.kind === 'stairs') {
+    const opening = !state.open.has(door.id);
+    if (!opening && Math.abs(state.pos.z - door.z) < 0.9 && Math.abs(state.pos.x - door.x) < door.width / 2 + 0.4) { callbacks.notice?.('Saia do vão da porta antes de fechá-la.'); return; }
+    if (opening) state.open.add(door.id); else state.open.delete(door.id);
+    const leaf = state.doorLeaves.get(door.id); if (leaf) leaf.target = opening ? 1 : 0;
+    state.nearKey = ''; callbacks.notice?.(opening ? 'Porta aberta. Desça a escada até o patamar.' : 'Porta fechada.');
+    return;
+  }
+  const leaf = state.doorLeaves.get(door.id); if (leaf) leaf.target = 1;
+  const travel = {
+    down: {room: door.target, arrival: 'entry', via: 'stairs'},
+    elevator: {room: door.target, arrival: 'entry', via: 'elevator'},
+    up: {room: door.target, arrival: 'landing', via: 'stairs-up'},
+    'elevator-up': {room: door.target, arrival: 'elevator', via: 'elevator'}
+  }[door.kind];
+  if (travel) { setMovement(false); callbacks.travel?.(travel); }
+  else if (door.kind === 'lobby') callbacks.lobby?.();
+  else if (door.kind === 'finish') callbacks.finish?.();
+}
+function clickDoor(door) {
+  const d = Math.hypot(state.pos.x - door.x, state.pos.z - door.z), dy = Math.abs(state.pos.y - (door.y ?? 0));
+  if (d < 3 && dy < 0.5) { activateDoor(door); return; }
+  if (state.mode === 'iso') { walkTo({x: door.x, z: door.z + (door.facing === 0 ? 1 : -1)}, () => activateDoor(door)); return; }
+  callbacks.notice?.('Aproxime-se da porta para abri-la.');
+}
+function walkTo(point, onArrive) {
+  const path = findPath(layout, state.pos, point, state.open);
+  if (!path) { callbacks.notice?.('Não há caminho livre até esse ponto.'); return false; }
+  state.path = path; state.onArrive = onArrive || null; return true;
+}
+
+/** Interação por tecla, botão ou toque: abre a peça ou a porta mais próxima. */
+export function interact() {
+  if (!state.enabled) return false;
+  const near = state.near;
+  if (!near) { callbacks.notice?.('Aproxime-se de um busto ou de uma porta para interagir.'); return false; }
+  if (near.type === 'station') { const p = members[near.index]; state.selectedBust = p.id; callbacks.detail(p.id); return true; }
+  activateDoor(layout.doors.find(d => d.id === near.id)); return true;
+}
+
+function bindControls() {
+  const canvas = scene.canvas; canvas.style.touchAction = 'none';
+  const pointers = new Map(); let pinch = 0;
+  canvas.addEventListener('pointerdown', e => { pointers.set(e.pointerId, {x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY}); dragged = false; if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } try { canvas.setPointerCapture?.(e.pointerId); } catch { /* ponteiro já liberado */ } });
+  canvas.addEventListener('pointermove', e => {
+    const p = pointers.get(e.pointerId); if (!p || !state.enabled) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 7) dragged = true;
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomBy((pinch - d) * (state.mode === 'iso' ? 0.04 : 0.015)); pinch = d; return; }
+    if (!dragged) return;
+    state.yaw -= dx * 0.0055;
+    if (state.mode !== 'iso') state.pitch[state.mode] = clampPitch(state.mode, state.pitch[state.mode] + dy * 0.0045);
+    else state.pitch.iso = clampPitch('iso', state.pitch.iso + dy * 0.003);
+  });
+  const end = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = 0; setTimeout(() => { if (!pointers.size) dragged = false; }, 0); };
+  canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end); canvas.addEventListener('lostpointercapture', end);
+  canvas.addEventListener('wheel', e => { if (!state.enabled) return; e.preventDefault(); zoomBy(e.deltaY * (state.mode === 'iso' ? 0.01 : 0.004)); }, {passive: false});
+  const blocked = () => !state.enabled || document.querySelector('dialog[open]');
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Escape') closeXR();
+    if (isTypingTarget(e.target) || blocked()) return;
+    if (input.press(e.code)) { if (e.code.startsWith('Arrow')) e.preventDefault(); return; }
+    if (e.code === 'KeyE' || (e.code === 'Enter' && e.target === $('scene-container'))) { e.preventDefault(); interact(); }
+    else if (e.code === 'KeyC') callbacks.mode?.(nextMode(state.mode));
+    else if (e.code === 'KeyZ' && state.selectedBust) rotateBust(state.selectedBust, -15);
+    else if (e.code === 'KeyX' && state.selectedBust) rotateBust(state.selectedBust, 15);
+    else if ((e.code === 'Equal' || e.code === 'NumpadAdd')) zoomBy(-0.6);
+    else if ((e.code === 'Minus' || e.code === 'NumpadSubtract')) zoomBy(0.6);
+  });
+  window.addEventListener('keyup', e => input.release(e.code));
+  window.addEventListener('blur', () => input.clear());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) input.clear(); });
+  // Clique no piso: caminhar até o ponto (visão elevada).
+  exhibitionFloorClicks();
+}
+function exhibitionFloorClicks() {
+  scene.addEventListener('click', e => {
+    if (dragged || state.mode !== 'iso' || !state.enabled) return;
+    const el = e.target; if (!el?.classList?.contains('gp-floor')) return;
+    const pt = e.detail?.intersection?.point; if (!pt) return;
+    walkTo({x: pt.x, z: pt.z});
+  });
+}
+function zoomBy(delta) { if (state.mode === 'first') return; state.zoom[state.mode] = clampZoom(state.mode, state.zoom[state.mode] + delta); }
+
+/* ------------------------------------------------------------------ API */
+export function initializeScene(handlers, list, room = null, options = {}) {
+  callbacks = handlers; members = list; roomInfo = room; avatarData = options.avatar || null;
+  if (options.mode && CAMERA_MODES.includes(options.mode)) state.mode = options.mode;
+  reducedMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  quality = options.quality || (matchMedia?.('(pointer: coarse)').matches ? 'baixa' : 'alta');
+  if (!window.AFRAME) { callbacks.error('A biblioteca da sala 3D não carregou. Você pode explorar todos os painéis em texto.'); return; }
+  const gl = document.createElement('canvas'); if (!gl.getContext('webgl2') && !gl.getContext('webgl')) { callbacks.error('O dispositivo não disponibilizou WebGL. A coleção em texto continua acessível.'); return; }
+  register();
+  scene = entity('a-scene', {embedded: '', renderer: `antialias: ${quality === 'alta'}; colorManagement: true; sortTransparentObjects: true; maxCanvasWidth: 1920; maxCanvasHeight: 1920`, 'vr-mode-ui': 'enabled: false', 'device-orientation-permission-ui': 'enabled: false', 'loading-screen': 'enabled: false', webxr: 'referenceSpaceType: local-floor; optionalFeatures: local-floor, bounded-floor', background: 'color: #20302a'}, $('scene-container'));
+  assets = entity('a-assets', {timeout: 15000}, scene);
+  rig = entity('a-entity', {id: 'camera-rig', position: '0 0 0'}, scene);
+  cameraEl = entity('a-entity', {id: 'visitor-camera', camera: `fov: ${FOV[state.mode]}; near: .05; far: 120`}, rig);
+  visitorEl = entity('a-entity', {id: 'visitor-avatar', 'gp-visitor': ''}, scene);
+  entity('a-entity', {id: 'mouse-cursor', cursor: 'rayOrigin: mouse; fuse: false', raycaster: 'objects: .gp-interactive; far: 60'}, scene);
+  entity('a-entity', {'laser-controls': 'hand: right; model: false', raycaster: 'objects: .gp-interactive; far: 24; lineColor: #c9af76'}, rig);
+  entity('a-entity', {'laser-controls': 'hand: left; model: false', raycaster: 'objects: .gp-interactive; far: 24; lineColor: #c9af76'}, rig);
+  const gaze = entity('a-entity', {id: 'gaze-cursor', position: '0 0 -1', geometry: 'primitive: ring; radiusInner: 0.008; radiusOuter: 0.012', material: 'color: #d4b879; shader: flat', visible: false, raycaster: 'objects: .gp-interactive; far: 24; enabled: false'}, cameraEl);
+  for (let i = 0; i < 2; i++) state.lights.push(entity('a-light', {type: 'point', color: '#ffdcaa', intensity: 0.9, distance: 6.5, decay: 1.6, visible: false}, scene));
+  buildExhibition('entry');
+  const onReady = () => {
+    setupEnvironment(); setQuality(quality); buildVisitor(); applyCutaway(); bindControls();
+    callbacks.ready();
+  };
+  scene.addEventListener('loaded', onReady, {once: true}); if (scene.hasLoaded) onReady();
+  scene.addEventListener('render-target-loaded', () => callbacks.rendered?.(), {once: true});
+  scene.addEventListener('enter-vr', () => {
+    currentMode = 'vr'; $('mouse-cursor').setAttribute('raycaster', 'enabled', false); input.clear();
+    cameraEl.object3D.position.set(0, 0, 0); cameraEl.object3D.rotation.set(0, 0, 0);
+    gaze.setAttribute('visible', true); gaze.setAttribute('cursor', 'fuse: true; fuseTimeout: 1800'); gaze.setAttribute('raycaster', 'enabled', true);
+    callbacks.xr(true);
+  });
+  scene.addEventListener('exit-vr', () => { currentMode = 'desktop'; rig.object3D.position.set(0, 0, 0); $('mouse-cursor').setAttribute('raycaster', 'enabled', true); gaze.setAttribute('visible', false); gaze.removeAttribute('cursor'); gaze.setAttribute('raycaster', 'enabled', false); closeXR(); state.cam = null; callbacks.xr(false); });
+}
+function setupEnvironment() {
+  // Ambiente de reflexo leve (gradiente quente) para o bronze não ficar escuro.
+  const THREE = window.AFRAME.THREE, renderer = scene.renderer;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#fff6e0'); gr.addColorStop(0.45, '#cbb894'); gr.addColorStop(0.55, '#5a5040'); gr.addColorStop(1, '#2a2620'); g.fillStyle = gr; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = '#ffffff'; for (const x of [30, 100, 170, 230]) g.fillRect(x, 10, 18, 8);
+  const tex = new THREE.CanvasTexture(c); tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace;
+  const pm = new THREE.PMREMGenerator(renderer); scene.object3D.environment = pm.fromEquirectangular(tex).texture; tex.dispose(); pm.dispose();
+}
+
+function buildExhibition(arrival = 'entry') {
+  exhibition = entity('a-entity', {id: 'active-exhibition'}, scene);
+  layout = roomLayout({roomId: roomInfo?.id || 1, count: members.length});
+  const spawn = layout.spawns[arrival] || layout.spawns.entry;
+  state.open = new Set(spawn.open); state.doorLeaves.clear(); state.stationRings = []; state.prepared = false;
+  buildRoom();
+  placeVisitor(spawn);
+}
+function placeVisitor(spawn) {
+  const p = safePosition(layout, {x: spawn.x, z: spawn.z}, state.open);
+  state.pos = {x: p.x, y: p.y, z: p.z}; state.visY = p.y; state.vel = {x: 0, z: 0}; state.path = null;
+  state.heading = deg(spawn.yaw); state.yaw = deg(spawn.yaw); state.cam = null; state.near = null; state.nearKey = ''; state.zone = zoneAt(layout, state.pos);
+  input.clear();
+}
+
+export function switchRoom(list, room, {arrival = 'entry'} = {}) {
+  if (!scene || !assets) return false; closeXR(); state.selectedBust = null; setMovement(false);
+  if (exhibition) {
+    const textures = new Set(), materials = new Set(), geometries = new Set();
+    exhibition.object3D.traverse(o => { if (o.isMesh) { if (!o.geometry?.userData?.keep) geometries.add(o.geometry); for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (m && !m.userData?.keep) { materials.add(m); if (m.map) textures.add(m.map); } } } });
+    exhibition.remove(); geometries.forEach(g => g?.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose());
+  }
+  assets.querySelectorAll('canvas,img[data-portrait]').forEach(e => e.remove());
+  members = list; roomInfo = room;
+  // Libera bustos de salas distantes; a sala seguinte é preparada ao chegar à escada.
+  retainBusts(list.map(p => p.id));
+  buildExhibition(arrival);
+  // Reaplica o corte da visão elevada quando as entidades novas forem carregadas.
+  setTimeout(applyCutaway, 0); exhibition.addEventListener('loaded', applyCutaway, {once: true});
+  return true;
+}
+
+export function setCameraMode(mode) { if (!CAMERA_MODES.includes(mode)) return state.mode; state.mode = mode; state.path = null; if (mode === 'first') state.yaw = state.heading; applyCutaway(); return mode; }
+export function getCameraMode() { return state.mode; }
+export function setQuality(q) {
+  quality = q === 'baixa' ? 'baixa' : 'alta';
+  const r = scene?.renderer; if (r) r.setPixelRatio(quality === 'alta' ? Math.min(window.devicePixelRatio || 1, 1.75) : 1);
+  state.lights.forEach(l => { l.object3D.visible = false; l.setAttribute('visible', quality === 'alta'); });
+  return quality;
+}
+export function setJoystick(x, y) { input.setJoystick(x, y); }
+export function zoomCamera(delta) { zoomBy(delta); }
+export function getVisitorState() { return {pos: {...state.pos}, heading: state.heading, yaw: state.yaw, mode: state.mode, open: [...state.open], zone: state.zone, near: state.near ? {...state.near} : null, room: layout?.roomId, path: state.path ? state.path.length : 0}; }
+export function applyVisitorAvatar(data) { avatarData = data; if (scene?.hasLoaded && visitorEl) buildVisitor(); }
+export function setMovement(enabled) { state.enabled = !!enabled && currentMode !== 'vr'; input.setEnabled(state.enabled); if (!state.enabled) { state.vel = {x: 0, z: 0}; state.path = null; } }
+export function isXR() { return !!scene?.is('vr-mode'); }
+export function goHome() { if (!layout) return false; placeVisitor(layout.spawns.entry); callbacks.location?.(null); return true; }
+export function goTo(id) {
+  if (!layout) return false; closeXR();
+  const i = members.findIndex(p => p.id === id); if (i < 0) return goHome();
+  const s = layout.stations[i]; placeVisitor({x: s.view.x, z: s.view.z, yaw: s.heading, open: [...state.open]});
+  state.selectedBust = id; callbacks.location?.(members[i]); return true;
+}
+export function rotateBust(id, delta = 30) { const target = document.getElementById('bust-' + id); if (!target) return false; state.selectedBust = id; const rotation = target.getAttribute('rotation'); target.setAttribute('rotation', {x: 0, y: (rotation.y + delta) % 360, z: 0}); return true; }
+export function resetBust(id) { const target = document.getElementById('bust-' + id); if (target) target.setAttribute('rotation', '0 0 0'); }
+
+function placeOverlay() {
+  closeXR(); overlay = entity('a-entity', {id: 'xr-info'}, scene);
+  const T = window.AFRAME.THREE, v = new T.Vector3(), dir = new T.Vector3(); cameraEl.object3D.getWorldPosition(v); cameraEl.getObject3D('camera').getWorldDirection(dir); dir.y = 0; dir.normalize();
+  overlay.object3D.position.copy(v).addScaledVector(dir, 2.8); overlay.object3D.position.y = v.y + 0.1; overlay.object3D.lookAt(v.x, v.y + 0.1, v.z); overlay.object3D.scale.set(0.75, 0.75, 0.75);
+  return overlay;
+}
+export function closeXR() { if (overlay) { overlay.object3D.traverse(o => { if (o.isMesh) { o.geometry?.dispose(); const mats = Array.isArray(o.material) ? o.material : [o.material]; mats.forEach(m => { m?.map?.dispose(); m?.dispose(); }); } }); overlay.remove(); overlay = null; assets.querySelectorAll('[data-xr-transient]').forEach(c => c.remove()); } }
+export function showXRDetail(p, index) {
+  const root = placeOverlay();
+  const tex = textTexture([{text: p.era.toUpperCase(), size: 23, color: '#8a754f', gap: 15}, {text: p.name, size: 57, serif: true, gap: 8}, {text: p.years, size: 31, color: '#8a754f', gap: 25}, {text: p.summary, size: 31, lineHeight: 42, gap: 20}, {text: p.milestone, size: 32, serif: true, gap: 12}, {text: p.detail, size: 27, lineHeight: 35}], {w: 1100, h: 1100, pad: 55});
+  plane(root, {position: '0 .2 0', width: 3.4, height: 3.4, src: tex});
+  button(root, 'OUVIR HISTÓRIA', '0 -2.2 .02', 2.5, 0.3, () => callbacks.narrate?.(p));
+  button(root, '← ANTERIOR', '-1.15 -1.8 .02', 1.04, 0.25, () => callbacks.detail(members[(index + members.length - 1) % members.length].id));
+  button(root, 'FECHAR', '0 -1.8 .02', 1, 0.25, () => closeXR(), {dark: true});
+  button(root, 'PRÓXIMO →', '1.15 -1.8 .02', 1.04, 0.25, () => callbacks.detail(members[(index + 1) % members.length].id));
+}
+export function showXRQuiz(qs, handlers) {
+  const root = placeOverlay();
+  if (qs.complete) {
+    const tex = textTexture([{text: 'REVISÃO CONCLUÍDA', size: 29, color: '#8a754f'}, {text: `${qs.score} de ${qs.total} acertos`, size: 64, serif: true}, {text: 'Você pode revisitar os painéis e tentar novamente. O quiz é uma revisão, não uma avaliação escolar.', size: 35, lineHeight: 49}], {w: 1100, h: 700, pad: 60});
+    plane(root, {width: 3.4, height: 2.16, src: tex}); button(root, 'REFAZER QUIZ', '-.87 -1.35 .02', 1.6, 0.38, handlers.restart, {dark: true}); button(root, 'VOLTAR À SALA', '.87 -1.35 .02', 1.6, 0.38, closeXR); return;
+  }
+  const q = qs.current, feedback = qs.answered ? ((qs.answers[qs.index] === q.answer ? 'Resposta correta. ' : 'Resposta incorreta. ') + q.explanation) : 'Selecione uma alternativa para responder.';
+  const tex = textTexture([{text: `QUESTÃO ${qs.index + 1} DE ${qs.total}`, size: 25, color: '#8a754f'}, {text: q.question, size: 43, serif: true, lineHeight: 55}], {w: 1100, h: 390, pad: 48});
+  plane(root, {position: '0 1.05 0', width: 3.4, height: 1.2, src: tex});
+  q.options.forEach((o, i) => button(root, `${String.fromCharCode(65 + i)}  ·  ${o}`, `0 ${0.12 - i * 0.42} .02`, 3.4, 0.36, () => handlers.answer(i), {dark: qs.answered && i === q.answer}));
+  const feed = textTexture([{text: feedback, size: 28, lineHeight: 37}], {w: 1100, h: 280, pad: 35}); plane(root, {position: '0 -1.45 0', width: 3.4, height: 0.87, src: feed});
+  button(root, 'VOLTAR À SALA', '-.9 -2.08 .03', 1.55, 0.32, closeXR);
+  if (qs.answered) button(root, qs.index === qs.total - 1 ? 'VER RESULTADO' : 'PRÓXIMA →', '.9 -2.08 .03', 1.55, 0.32, handlers.next, {dark: true});
+}
+export async function enterXR() { if (!scene) throw new Error('A sala ainda não está pronta.'); await scene.enterVR(); }
+export async function supportsXR() { try { return !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-vr')); } catch { return false; } }
+export async function toggleFullscreen() { const el = document.querySelector('.gallery'); if (document.fullscreenElement) await document.exitFullscreen(); else if (el.requestFullscreen) await el.requestFullscreen(); else throw new Error('Tela cheia não disponível neste navegador.'); }
+export function getScene() { return scene; }
+export function showXRNarration(p, caption, handlers) {
+  if (!isXR()) return; const root = placeOverlay();
+  const tex = textTexture([{text: p.name, size: 53, serif: true}, {text: 'DRAMATIZAÇÃO EDUCATIVA · VOZ SINTÉTICA', size: 24, color: '#8a754f'}, {text: caption, size: 36, lineHeight: 49}], {w: 1100, h: 700, pad: 55});
+  plane(root, {width: 3.4, height: 2.16, src: tex}); button(root, 'PAUSAR', '-1.15 -1.4 .02', 1.04, 0.32, handlers.pause); button(root, 'CONTINUAR', '0 -1.4 .02', 1.04, 0.32, handlers.play); button(root, 'VOLTAR', '1.15 -1.4 .02', 1.04, 0.32, handlers.back);
+}
+export {isWalkable};

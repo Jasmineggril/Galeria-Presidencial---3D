@@ -21,7 +21,10 @@ export const AVATAR_OPTIONS = {
     {id:'long',label:'Longo'},
     {id:'curly',label:'Cacheado'},
     {id:'buzz',label:'Raspado'},
-    {id:'bun',label:'Coque'}
+    {id:'bun',label:'Coque'},
+    {id:'afro',label:'Black power'},
+    {id:'braids',label:'Tranças'},
+    {id:'bald',label:'Careca'}
   ],
   hairColors: [
     {id:'black',label:'Preto',color:'#1f1a17'},
@@ -36,7 +39,9 @@ export const AVATAR_OPTIONS = {
     {id:'shirt',label:'Camisa'},
     {id:'hoodie',label:'Moletom'},
     {id:'dress',label:'Vestido'},
-    {id:'coat',label:'Casaco'}
+    {id:'coat',label:'Casaco longo'},
+    {id:'jumpsuit',label:'Macacão'},
+    {id:'tshirt',label:'Camiseta'}
   ],
   outfitColors: [
     {id:'green',label:'Verde museu',color:'#233e34'},
@@ -44,18 +49,24 @@ export const AVATAR_OPTIONS = {
     {id:'navy',label:'Azul-marinho',color:'#1f2a44'},
     {id:'terracotta',label:'Terracota',color:'#a85a3a'},
     {id:'gray',label:'Cinza',color:'#6b6b6b'},
-    {id:'white',label:'Branco',color:'#f4f1e8'}
+    {id:'white',label:'Branco',color:'#f4f1e8'},
+    {id:'mustard',label:'Mostarda',color:'#c79a2e'},
+    {id:'purple',label:'Ameixa',color:'#5e3a5e'}
   ],
   shoes: [
     {id:'sneaker',label:'Tênis'},
     {id:'loafer',label:'Mocassim'},
-    {id:'boot',label:'Bota'}
+    {id:'boot',label:'Bota'},
+    {id:'hightop',label:'Tênis cano alto'}
   ],
   accessories: [
     {id:'none',label:'Nenhum'},
     {id:'glasses',label:'Óculos'},
     {id:'hat',label:'Chapéu'},
-    {id:'scarf',label:'Cachecol'}
+    {id:'scarf',label:'Cachecol'},
+    {id:'cap',label:'Boné'},
+    {id:'backpack',label:'Mochila'},
+    {id:'headphones',label:'Fones'}
   ]
 };
 

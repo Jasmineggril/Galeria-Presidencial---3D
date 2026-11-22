@@ -1,0 +1,269 @@
+/** Planta das salas, áreas caminháveis, escadas, colisão e busca de caminho.
+ *
+ * Módulo puro (sem DOM nem Three.js), testado em Node. Coordenadas em metros:
+ * cada sala corre no sentido -z, da porta de entrada (z positivo) até a parede
+ * do fundo, onde ficam a escada de descida e o elevador acessível. Apenas a
+ * sala atual é montada; a descida termina em um patamar com a porta da sala
+ * seguinte, que é carregada ao interagir com essa porta.
+ */
+export const AVATAR_RADIUS = 0.32;
+export const LEVEL_DROP = 1.5;
+export const HALL_HALF_WIDTH = 8;
+export const CEILING = 6;
+export const STAIR_STEPS = 6;
+export const STAIR_RUN = 0.5;
+export const STAIR_LENGTH = STAIR_STEPS * STAIR_RUN;
+export const LANDING_LENGTH = 4.2;
+export const STATION_SPACING = 5.4;
+export const STATION_X = 5;
+export const PEDESTAL_RADIUS = 0.62;
+const ENTRY_Z = 7;
+const STAIR_X0 = -3.4, STAIR_X1 = -0.6;
+const LANDING_X0 = -4.6, LANDING_X1 = 0.6;
+const LANDING_CEILING = 3.4;
+export const STAIR_CEILING = 2.5;
+export const DOOR_HEIGHT = 2.4;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/** Monta a planta de uma sala com `count` estações. */
+export function roomLayout({ roomId = 1, count = 2, totalRooms = 6 } = {}) {
+  const first = roomId === 1, last = roomId === totalRooms;
+  const perSide = Math.max(1, Math.ceil(count / 2));
+  const zEnd = Math.min(-11, -(perSide - 1) * STATION_SPACING - 6.5);
+  const r = AVATAR_RADIUS;
+  const stations = [];
+  for (let i = 0; i < count; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const row = Math.floor(i / 2);
+    const z = -row * STATION_SPACING;
+    const x = side * STATION_X;
+    stations.push({
+      index: i, side, x, z,
+      rotation: side < 0 ? 90 : -90,
+      view: { x: side * (STATION_X - 2.1), z },
+      heading: side < 0 ? 90 : -90
+    });
+  }
+  const obstacles = stations.map(s => ({ x: s.x, z: s.z, radius: PEDESTAL_RADIUS + 0.12, kind: 'pedestal' }));
+  const benches = [];
+  if (perSide >= 3) {
+    for (let k = 0; k < perSide - 1; k += 2) {
+      // Bancos paralelos ao corredor, entre as fileiras: o centro (passadeira) fica livre.
+      const z = -(k + 0.5) * STATION_SPACING;
+      for (const x of [-2.6, 2.6]) {
+        benches.push({ x, z, width: 0.62, depth: 2.0 });
+        for (const off of [-0.6, 0, 0.6]) obstacles.push({ x, z: z + off, radius: 0.42, kind: 'bench' });
+      }
+    }
+  }
+  const landingZ1 = zEnd - STAIR_LENGTH, landingZ0 = landingZ1 - LANDING_LENGTH;
+  const doors = [];
+  doors.push({ id: 'entry', kind: first ? 'lobby' : 'up', x: 0, z: ENTRY_Z, width: 2.4, facing: 180, target: first ? null : roomId - 1 });
+  if (!first) doors.push({ id: 'elevator-up', kind: 'elevator-up', x: 4.2, z: ENTRY_Z, width: 1.6, facing: 180, target: roomId - 1 });
+  if (last) {
+    doors.push({ id: 'finish', kind: 'finish', x: 0, z: zEnd, width: 2.4, facing: 0, target: null });
+  } else {
+    doors.push({ id: 'stairs', kind: 'stairs', x: (STAIR_X0 + STAIR_X1) / 2, z: zEnd, width: STAIR_X1 - STAIR_X0, facing: 0, target: null, interior: true });
+    doors.push({ id: 'elevator', kind: 'elevator', x: 4.2, z: zEnd, width: 1.6, facing: 0, target: roomId + 1 });
+    doors.push({ id: 'down', kind: 'down', x: (STAIR_X0 + STAIR_X1) / 2, z: landingZ0, width: 2.4, facing: 0, target: roomId + 1, y: -LEVEL_DROP });
+  }
+  const walk = [
+    { id: 'hall', x0: -HALL_HALF_WIDTH + r, x1: HALL_HALF_WIDTH - r, z0: zEnd + r, z1: ENTRY_Z - r, y: 0 }
+  ];
+  const volume = [
+    { id: 'hall', x0: -HALL_HALF_WIDTH, x1: HALL_HALF_WIDTH, z0: zEnd, z1: ENTRY_Z, yMin: 0, yMax: CEILING }
+  ];
+  if (!last) {
+    walk.push({ id: 'stairs', requires: 'stairs', x0: STAIR_X0 + r, x1: STAIR_X1 - r, z0: landingZ1 - r - 0.05, z1: zEnd + r + 0.05, stair: { zTop: zEnd, length: STAIR_LENGTH, steps: STAIR_STEPS, drop: LEVEL_DROP } });
+    walk.push({ id: 'landing', x0: LANDING_X0 + r, x1: LANDING_X1 - r, z0: landingZ0 + r, z1: landingZ1 - r, y: -LEVEL_DROP });
+    volume.push({ id: 'stairs', requires: 'stairs', x0: STAIR_X0, x1: STAIR_X1, z0: landingZ1 - 0.01, z1: zEnd + 0.01, yMin: -LEVEL_DROP, yMax: STAIR_CEILING });
+    volume.push({ id: 'landing', x0: LANDING_X0, x1: LANDING_X1, z0: landingZ0, z1: landingZ1 + 0.01, yMin: -LEVEL_DROP, yMax: -LEVEL_DROP + LANDING_CEILING });
+  }
+  const spawns = {
+    entry: { x: 0, z: ENTRY_Z - 3, yaw: 0, open: [] },
+    landing: last ? null : { x: (STAIR_X0 + STAIR_X1) / 2, z: landingZ0 + 2.3, yaw: 180, open: ['stairs'] },
+    elevator: last ? null : { x: 4.2, z: zEnd + 2, yaw: 180, open: [] },
+    'elevator-up': first ? null : { x: 4.2, z: ENTRY_Z - 3, yaw: 0, open: [] }
+  };
+  return {
+    roomId, first, last, count, zEnd, entryZ: ENTRY_Z, landingZ0, landingZ1,
+    halfWidth: HALL_HALF_WIDTH, ceiling: CEILING, stair: { x0: STAIR_X0, x1: STAIR_X1 }, landing: { x0: LANDING_X0, x1: LANDING_X1, ceiling: LANDING_CEILING },
+    stations, obstacles, benches, doors, walk, volume, spawns
+  };
+}
+
+function enabled(rect, open) {
+  return !rect.requires || (open && (open.has ? open.has(rect.requires) : open.includes(rect.requires)));
+}
+
+/** Altura do piso em um retângulo caminhável. A escada usa degraus reais. */
+export function rectHeight(rect, z) {
+  if (!rect.stair) return rect.y;
+  const { zTop, length, steps, drop } = rect.stair;
+  const t = clamp((zTop - z) / length, 0, 1);
+  return -drop * Math.min(steps, Math.ceil(t * steps - 1e-9)) / steps;
+}
+
+/** Retorna a altura do piso em (x, z) ou null quando o ponto não é caminhável. */
+export function floorHeight(layout, x, z, open) {
+  let best = null;
+  for (const rect of layout.walk) {
+    if (!enabled(rect, open)) continue;
+    if (x < rect.x0 || x > rect.x1 || z < rect.z0 || z > rect.z1) continue;
+    const y = rectHeight(rect, z);
+    if (best === null || y > best) best = y;
+  }
+  return best;
+}
+
+export function insideObstacle(layout, x, z, margin = AVATAR_RADIUS) {
+  return layout.obstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.radius + margin);
+}
+
+export function isWalkable(layout, x, z, open) {
+  return floorHeight(layout, x, z, open) !== null && !insideObstacle(layout, x, z);
+}
+
+function pushOut(layout, x, z) {
+  for (const o of layout.obstacles) {
+    const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), min = o.radius + AVATAR_RADIUS + 0.001;
+    if (d < min) {
+      if (d < 1e-6) { x = o.x + min; continue; }
+      x = o.x + dx / d * min; z = o.z + dz / d * min;
+    }
+  }
+  return { x, z };
+}
+
+/** Desloca o visitante com colisão e deslizamento. Nunca retorna posição fora do piso. */
+export function moveVisitor(layout, pos, dx, dz, open) {
+  const dist = Math.hypot(dx, dz);
+  const steps = Math.max(1, Math.ceil(dist / 0.12));
+  let x = pos.x, z = pos.z;
+  for (let i = 0; i < steps; i++) {
+    const sx = dx / steps, sz = dz / steps;
+    const tries = [[x + sx, z + sz], [x + sx, z], [x, z + sz]];
+    let moved = false;
+    for (const [tx, tz] of tries) {
+      const p = pushOut(layout, tx, tz);
+      if (isWalkable(layout, p.x, p.z, open)) { x = p.x; z = p.z; moved = true; break; }
+    }
+    if (!moved) break;
+  }
+  const y = floorHeight(layout, x, z, open);
+  if (y === null) return { x: pos.x, y: pos.y ?? 0, z: pos.z, blocked: true };
+  return { x, y, z, blocked: x === pos.x && z === pos.z && dist > 0 };
+}
+
+/** Garante um ponto seguro: se o ponto não for caminhável, usa o spawn indicado. */
+export function safePosition(layout, pos, open, fallback = 'entry') {
+  if (pos && isWalkable(layout, pos.x, pos.z, open)) return { x: pos.x, z: pos.z, y: floorHeight(layout, pos.x, pos.z, open) };
+  const s = layout.spawns[fallback] || layout.spawns.entry;
+  return { x: s.x, z: s.z, y: floorHeight(layout, s.x, s.z, new Set(s.open)) ?? 0 };
+}
+
+export function lineWalkable(layout, a, b, open, step = 0.12) {
+  const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / step));
+  let prevY = floorHeight(layout, a.x, a.z, open);
+  for (let i = 1; i <= n; i++) {
+    const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n;
+    if (!isWalkable(layout, x, z, open)) return false;
+    const y = floorHeight(layout, x, z, open);
+    if (prevY !== null && Math.abs(y - prevY) > 0.3) return false;
+    prevY = y;
+  }
+  return true;
+}
+
+/** A* em grade com suavização por linha de visada. Retorna lista de pontos ou null. */
+export function findPath(layout, from, to, open, { cell = 0.4, maxNodes = 20000 } = {}) {
+  const xs = layout.walk.flatMap(r => [r.x0, r.x1]), zs = layout.walk.flatMap(r => [r.z0, r.z1]);
+  const minX = Math.min(...xs), minZ = Math.min(...zs), maxX = Math.max(...xs), maxZ = Math.max(...zs);
+  const cols = Math.ceil((maxX - minX) / cell) + 1, rows = Math.ceil((maxZ - minZ) / cell) + 1;
+  const cx = i => minX + i * cell, cz = j => minZ + j * cell;
+  const ok = new Uint8Array(cols * rows);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) ok[j * cols + i] = isWalkable(layout, cx(i), cz(j), open) ? 1 : 0;
+  const nearest = (p, radius) => {
+    const i0 = Math.round((p.x - minX) / cell), j0 = Math.round((p.z - minZ) / cell);
+    let best = -1, bestD = Infinity;
+    const R = Math.ceil(radius / cell);
+    for (let j = j0 - R; j <= j0 + R; j++) for (let i = i0 - R; i <= i0 + R; i++) {
+      if (i < 0 || j < 0 || i >= cols || j >= rows || !ok[j * cols + i]) continue;
+      const d = Math.hypot(cx(i) - p.x, cz(j) - p.z);
+      if (d < bestD) { bestD = d; best = j * cols + i; }
+    }
+    return best;
+  };
+  const start = nearest(from, 1), goal = nearest(to, 1.6);
+  if (start < 0 || goal < 0) return null;
+  const g = new Float32Array(cols * rows).fill(Infinity), came = new Int32Array(cols * rows).fill(-1), closed = new Uint8Array(cols * rows);
+  const h = n => { const i = n % cols, j = (n / cols) | 0, gi = goal % cols, gj = (goal / cols) | 0, dx = Math.abs(i - gi), dz = Math.abs(j - gj); return (Math.max(dx, dz) + 0.4142 * Math.min(dx, dz)); };
+  const openList = [start]; g[start] = 0;
+  const f = new Float32Array(cols * rows).fill(Infinity); f[start] = h(start);
+  let visited = 0;
+  while (openList.length) {
+    let bi = 0; for (let k = 1; k < openList.length; k++) if (f[openList[k]] < f[openList[bi]]) bi = k;
+    const n = openList.splice(bi, 1)[0];
+    if (n === goal) break;
+    if (closed[n]) continue; closed[n] = 1;
+    if (++visited > maxNodes) return null;
+    const i = n % cols, j = (n / cols) | 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue;
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= cols || nj >= rows) continue;
+      const m = nj * cols + ni;
+      if (!ok[m] || closed[m]) continue;
+      if (di && dj && (!ok[j * cols + ni] || !ok[nj * cols + i])) continue;
+      const cost = g[n] + (di && dj ? 1.4142 : 1);
+      if (cost < g[m]) { g[m] = cost; f[m] = cost + h(m); came[m] = n; openList.push(m); }
+    }
+  }
+  if (goal !== start && came[goal] < 0) return null;
+  const cells = [];
+  for (let n = goal; n >= 0; n = came[n]) { cells.push({ x: cx(n % cols), z: cz((n / cols) | 0) }); if (n === start) break; }
+  cells.reverse();
+  const target = isWalkable(layout, to.x, to.z, open) ? { x: to.x, z: to.z } : cells[cells.length - 1];
+  const raw = [{ x: from.x, z: from.z }, ...cells.slice(1), target];
+  const smooth = [raw[0]];
+  let anchor = 0;
+  while (anchor < raw.length - 1) {
+    let next = raw.length - 1;
+    while (next > anchor + 1 && !lineWalkable(layout, raw[anchor], raw[next], open)) next--;
+    smooth.push(raw[next]); anchor = next;
+  }
+  return smooth.slice(1);
+}
+
+/** Peça ou porta mais próxima, priorizando o que está à frente do visitante. */
+export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2.3, doorReach = 1.9 } = {}) {
+  const fx = -Math.sin(heading), fz = -Math.cos(heading);
+  const candidates = [];
+  for (const s of layout.stations) {
+    if (Math.abs((pos.y ?? 0)) > 0.5) continue;
+    const d = Math.hypot(pos.x - s.x, pos.z - s.z) - PEDESTAL_RADIUS;
+    if (d <= stationReach) candidates.push({ type: 'station', index: s.index, x: s.x, z: s.z, d });
+  }
+  for (const door of layout.doors) {
+    const dy = Math.abs((pos.y ?? 0) - (door.y ?? 0));
+    if (dy > 0.5) continue;
+    const d = Math.hypot(pos.x - door.x, pos.z - door.z);
+    if (d <= doorReach) candidates.push({ type: 'door', id: door.id, kind: door.kind, x: door.x, z: door.z, d });
+  }
+  if (!candidates.length) return null;
+  for (const c of candidates) {
+    const dx = c.x - pos.x, dz = c.z - pos.z, len = Math.hypot(dx, dz) || 1;
+    const facing = (dx * fx + dz * fz) / len;
+    c.score = c.d - facing * 0.9;
+  }
+  candidates.sort((a, b) => a.score - b.score);
+  return candidates[0];
+}
+
+/** Área do piso onde o visitante está, para sinalização. */
+export function zoneAt(layout, pos) {
+  if ((pos.y ?? 0) <= -LEVEL_DROP + 0.01 && pos.z < layout.landingZ1) return 'landing';
+  if (pos.z < layout.zEnd) return 'stairs';
+  return 'hall';
+}
