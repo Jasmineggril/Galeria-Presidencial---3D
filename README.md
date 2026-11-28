@@ -247,21 +247,44 @@ A área administrativa demonstrativa fica em `dist/admin.html`. Nenhum segredo f
 - **A-Frame e Three.js**: licença MIT, distribuída com a biblioteca.
 - **Narrações e quizzes**: as narrações são dramatizações educativas, não citações nem gravações históricas. As questões do quiz resumem as fichas e citam a mesma fonte.
 
-## Verificação no navegador
+## Verificação
 
-**Emulação**: tudo abaixo foi verificado no Chromium automatizado, sem GPU (renderização WebGL por software). O aparelho é emulado: tamanho de tela, toque e orientação. **Não houve teste em aparelho físico nem em headset.**
+Três tipos de verificação, separados:
 
-- **Computador (1440 × 900)**:
-  - Chegar a um busto e abrir a ficha com Espaço e, depois, com Enter. Abre uma ficha só, e segurar o Espaço não abre outra.
-  - Fechar a ficha: o foco volta à sala.
-  - Caminhar até o totem: aparece "Quiz desta sala · República da Espada · 1889–1894".
-  - Abrir o quiz com Espaço: a página não rola, a primeira pergunta não é respondida sozinha, o foco vai para o enunciado e W não move o personagem.
-  - Responder as 5 questões (clicar duas vezes não soma ponto duas vezes) e ver o placar com a revisão e o aviso de modo convidado. O resultado fica salvo no `localStorage`.
-  - Usar "Tentar novamente", fechar e voltar a caminhar.
-  - Abrir a revisão geral: são 12 questões.
-  - Nenhum erro no console e nenhuma rolagem horizontal.
-- **Celular em pé (iPhone 13), deitado e tablet (iPad)**: caminhar com o joystick por toque até o totem, abrir o quiz pelo botão de interação, responder, ver o resultado, fechar e voltar a caminhar. Nenhuma rolagem horizontal em nenhum dos três.
-- **Sem WebGL** (Chromium com WebGL desativado, 390 px de largura): a página mostra o aviso e o acervo em texto com as 36 fichas, a ficha abre normalmente e o quiz da sala funciona, com 5 questões e 4 alternativas. Ao fechar o quiz, o foco volta ao botão que o abriu.
+1. **Testes automatizados** (`npm run check`): 79 testes, todos passando.
+2. **Navegador com emulação**: Chromium automatizado, sem GPU (WebGL por software). O tamanho de tela, o toque e a orientação são emulados.
+3. **Aparelho físico ou headset**: **não houve teste.**
+
+**Computador (1440 × 900), emulação**:
+1. Entrar no museu e chegar a um busto: aparece "Deodoro da Fonseca · 1889–1891 — Espaço / Enter — Conhecer presidente".
+2. Abrir a ficha com Espaço e, depois, com Enter: abre uma ficha só por vez.
+3. Fechar a ficha: o personagem volta a caminhar, com o foco na sala.
+4. Caminhar até o totem: aparece "Quiz desta sala · República da Espada · 1889–1894 — Espaço / Enter — Iniciar quiz".
+5. Abrir o quiz com Enter. Nenhuma alternativa vem escolhida e "Confirmar resposta" fica desativado até escolher.
+6. Responder as 5 perguntas. Depois de confirmar, as alternativas travam, aparecem a explicação, a fonte e o link da ficha, e um clique extra não muda nada.
+7. Ver o resultado: acertos, selo da sala, temas para revisar e as ações "Continuar visita", "Revisar conteúdo" e "Tentar novamente". O resultado fica salvo (`sala-1`, com melhor resultado e tentativas), e o selo "✓ quiz feito" aparece na lista de salas.
+8. "Continuar visita": o personagem volta a caminhar.
+9. Trocar para a Sala 2: o totem mostra "República Oligárquica · 1894–1930" e abre o quiz da Sala 2.
+10. Abrir a ficha pelo quiz e fechá-la: o quiz volta na mesma pergunta.
+
+Nenhum erro no console e nenhuma rolagem horizontal.
+
+**Celular em pé (iPhone 13), celular deitado e tablet (iPad), emulação com toque**: nos três, o mesmo fluxo passou.
+1. Tocar em "Conhecer presidente" e abrir a ficha; fechar.
+2. Caminhar com o joystick até o totem e tocar em "Iniciar quiz".
+3. Escolher, confirmar e avançar nas 5 perguntas.
+4. Ver o resultado com as três ações e voltar a caminhar.
+
+Nenhuma rolagem horizontal nos três.
+
+**Janelas em celular de 320 px (iPhone SE), emulação**: personagem, conta e ficha cabem na largura da tela e rolam por dentro. Todos os controles têm pelo menos 44 px.
+
+**Sem WebGL** (Chromium com WebGL desativado):
+- aparecem o aviso e o acervo em texto com as 36 fichas, e a ficha abre;
+- o quiz da sala funciona, com escolha e confirmação;
+- ao fechar o quiz, o foco volta ao botão que o abriu.
+
+**Capturas reais** desta verificação estão em `docs/capturas/`, de `20-` a `28-`: busto selecionado, totem, quiz com alternativa selecionada, explicação e fonte, resultado com temas, celular, tablet e conta em 320 px.
 
 ## Limitações atuais
 
@@ -269,6 +292,8 @@ A área administrativa demonstrativa fica em `dist/admin.html`. Nenhum segredo f
 - **Narração**: 17 presidentes ainda usam a voz do navegador, e não há sincronização labial de fonemas.
 - **Desempenho e conforto**: FPS, legibilidade e conforto não foram medidos em celulares, tablets, TVs e headsets reais. O desempenho medido aqui não representa um aparelho com GPU.
 - **Totem do quiz**: o texto da superfície 3D é só sinalização. As perguntas sempre abrem na janela HTML.
+- **Selo**: é local ao navegador (ou ao perfil, com backend). Não há ranking, cronômetro nem multijogador.
+- **Abertura e fechamento do quiz**: a restauração de controles e foco tem teste automático da regra; o fluxo completo na página só foi conferido no navegador.
 - **Conteúdo**: as questões dependem do texto das fichas. Uma revisão acadêmica final dos roteiros e das questões continua pendente.
 - **Backend e contas**: o backend local grava em arquivo e não serve para o Vercel; contas na publicação exigem um provedor com banco de dados. O envio de e-mail de recuperação não está implementado.
 
