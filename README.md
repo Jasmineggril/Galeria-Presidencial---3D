@@ -1,100 +1,234 @@
 # Galeria Presidencial — Museu da República
 
-Protótipo educativo em A-Frame 1.7.0 e JavaScript. Versão do pacote: 0.10.0.
-UnDF · Projeto Aplicado V — Gestão e Produção · 2026.2
-Professora Cíntia da Costa Souza.
-Equipe: Jasmine de Sá Araujo, Francisco Daniel Bento dos Santos e Estevão Souza Araújo.
+Museu virtual educativo em 3D sobre a história republicana brasileira. O visitante percorre seis salas, de 1889 até hoje, observa bustos estilizados dos 36 presidentes, ouve narrações em forma de dramatização educativa, lê as fichas com fontes e faz quizzes em cada sala.
 
-Publicação: https://galeriapresidencial3d.vercel.app (cada envio para `main` é publicado pelo Vercel a partir de `dist/`).
+Publicação: https://galeriapresidencial3d.vercel.app (cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build).
+Versão do pacote: 0.11.0.
 
-## Executar
+## Objetivo educativo e público
 
-Não abra o HTML diretamente com file://. Na pasta do projeto execute:
+Apoiar o estudo da história política do Brasil republicano de forma exploratória, para estudantes do ensino médio e do início da graduação, professores e o público em geral. Os textos diferenciam período histórico, regime e forma de acesso ao cargo, e tratam igualmente presidentes civis, militares e interinos. Todo o conteúdo pode ser lido sem caminhar pela sala 3D.
 
-```sh
-python -m http.server 8000 --directory dist
+## Contexto acadêmico
+
+- Universidade do Distrito Federal (UnDF) — Engenharia de Software
+- Projeto Aplicado V — Gestão e Produção · 2026.2
+- Professora: Cíntia da Costa Souza
+- Equipe: Jasmine de Sá Araujo, Francisco Daniel Bento dos Santos e Estevão Souza Araújo
+
+## Tecnologias
+
+Identificadas no código deste repositório:
+
+- **HTML, CSS e JavaScript** (módulos ES), sem framework e sem etapa de build.
+- **A-Frame 1.7.0**, com o Three.js embutido, distribuído localmente em `dist/vendor/aframe.min.js` (licença MIT em `dist/vendor/AFRAME-LICENSE.txt`). WebXR vem pelo próprio A-Frame.
+- **Web Speech API** (síntese de voz do navegador) e **Web Audio API** (animação do piloto do Lula guiada pela amplitude do áudio).
+- **Gamepad API** para controles de video game.
+- **Node.js** (sem dependências externas) só para os testes (`node:test`) e o backend opcional (`server/server.js`, módulo `http` nativo).
+- **Python 3** só para servir os arquivos localmente (`http.server`) e para scripts auxiliares em `scripts/`.
+- **ElevenLabs**, usado fora do aplicativo para gerar 19 narrações em MP3. O site não chama a API.
+
+## Funcionalidades
+
+### Funcionando
+
+- **Acervo**: 36 registros de presidentes individuais, incluindo interinos. Mandatos repetidos ficam na mesma ficha. Juntas, eleitos não empossados e o vice impedido de 1969 ficam na área "Transições e sucessões", fora da contagem. Corte histórico: 02/11/2026.
+- **Seis salas** ligadas por escada real (seis degraus, com colisão) até um patamar, onde se abre a porta da sala seguinte. Também há elevador acessível, retorno à sala anterior, menu de acesso direto e botão ⌂ de volta à entrada. Só a sala atual fica montada na memória.
+- **Estações**: em cada uma, busto 3D sobre pedestal, placa com nome e período e anel de destaque quando o visitante se aproxima. A ficha traz a fotografia histórica com crédito, a biografia, a fonte e o busto 3D giratório.
+- **Interação**: o objeto mais próximo e à frente (busto, porta, banco ou totem de quiz) aparece no aviso "SELECIONADO", com a instrução de como interagir. **Espaço**, **Enter** e **E** fazem o mesmo que o botão de interação, sempre uma interação por vez.
+- **Quiz**: 60 questões, 10 por sala. Cada sessão sorteia 5 questões da sala e a revisão geral sorteia 12 (2 de cada sala), sempre sem repetição e com as alternativas embaralhadas. Veja a seção [Quiz](#quiz).
+- **Totem "Quiz desta sala"** em todas as salas, perto da entrada, à direita: abre o quiz sobre a cena sem sair da página.
+- **Personagem do visitante** com personalização (nome, tom de pele, penteado e cor, roupa e cor, calçado, acessório), sem restrição por gênero e com animação de caminhada. A prévia e a sala usam a mesma montagem.
+- **Três câmeras**: primeira pessoa, terceira pessoa (sem atravessar paredes nem teto) e visão elevada, em que um clique no chão leva o personagem até o ponto.
+- **Bancos**: o personagem senta de frente para os bustos.
+- **Narração**: 19 MP3 ElevenLabs e síntese do navegador para os outros 17 presidentes. Toca uma narração por vez, e ela para ao fechar a ficha, trocar de peça ou de sala, ou abrir o quiz.
+- **Acesso sem 3D**: busca, filtro por sala, linha do tempo, fichas, roteiros, fontes e quizzes funcionam fora da sala. Sem WebGL, o site mostra uma alternativa em texto.
+- **Progresso de convidado**: peças visitadas, aparência e resultados de quiz ficam salvos neste navegador (`localStorage`).
+
+### Protótipo ou dependente de configuração externa
+
+- **Bustos v2** (`dist/bust-sculpt.js`): geometria procedural estilizada e **provisória**, baseada numa revisão visual grosseira das fotografias públicas. **Não têm fidelidade facial validada.** Deodoro e Floriano foram o piloto com revisão mais detalhada; os outros 34 aguardam revisão individual. Os GLB e as prévias anteriores continuam em `dist/assets/busts/` e `dist/assets/studies/`.
+- **Conta e perfil**: os formulários de entrar, criar conta e recuperar senha só funcionam com um backend configurado (veja [Backend opcional](#backend-opcional)). Na publicação do Vercel não há backend: os formulários aparecem desativados, com explicação, e a visita segue como convidado.
+- **Recuperação de senha**: só é oferecida quando o servidor declara envio de e-mail (`passwordRecovery: true`). O backend local não envia e-mails.
+- **WebXR (realidade virtual)**: fichas, narração e quiz têm painéis imersivos que usam a mesma lógica de perguntas e pontuação do quiz em HTML. Requer HTTPS e equipamento compatível; **não foi validado em headset**.
+- **Piloto do Lula** (`dist/lula-piloto.html`): personagem animado que pisca, mexe a cabeça e abre a boca conforme a amplitude do áudio. Não é reconstrução facial nem sincronização de fonemas.
+
+## Estrutura de pastas
+
+```
+dist/                    site publicado (abrir por servidor HTTP, não por file://)
+  index.html             página do museu
+  museum.js              interface: fichas, quiz, conta, personagem, controles, controle de video game
+  museum.css, style.css  estilos (style.css é a base; museum.css, o tema e a responsividade)
+  scene.js               sala 3D: estações, portas, escada, elevador, totem do quiz, avatar, câmeras, painéis XR
+  world.js               planta, áreas caminháveis, colisão, caminhos, objeto selecionado (puro, testado)
+  input.js               teclado, joystick e regras das teclas de interação (puro, testado)
+  camera-rig.js          três modos de câmera e colisão da câmera (puro, testado)
+  gamepad.js             leitura do controle de video game e navegação por foco (puro, testado)
+  quiz-bank.js           banco de 60 questões e montagem das sessões (puro, testado)
+  model.js               regras do quiz: resposta única, avanço e pontuação (puro, testado)
+  catalog.js             36 biografias, roteiros, fontes, salas e casos especiais
+  progress.js, account.js, forms.js   progresso, sessão e validação de formulários
+  avatar.js, avatar-model.js          dados e modelo 3D do personagem
+  bust-sculpt.js         bustos v2 (busts.js e catalog-busts.js mantêm os GLB anteriores)
+  recorded-narrator.js, narrator.js   narração gravada e síntese do navegador
+  assets/                retratos com créditos, áudios e manifesto, GLB, prévias
+  vendor/                A-Frame 1.7.0 e licença
+  content.js, app.js     primeira versão, com cinco peças, mantida como referência (não usada pelo index.html)
+server/server.js         backend opcional (Node.js, arquivo JSON)
+tests/                   testes automatizados (node:test)
+docs/                    esquema do banco, exemplo de variáveis e capturas de tela
+scripts/                 roteiros e geradores auxiliares (narração, cobertura)
 ```
 
-Abra http://localhost:8000. Ou use iniciar_windows.bat/iniciar.sh. Não há dependências para visitar o aplicativo. Node.js é necessário somente para os testes (`npm test` ou `npm run check`) e para o backend opcional.
+## Requisitos, instalação e execução
 
-## O que há nesta versão
+Para visitar o museu basta um navegador atual com WebGL; sem WebGL, o conteúdo em texto continua disponível. Não há dependências para instalar.
 
-- **Acervo**: 36 registros únicos de presidentes individuais, incluindo interinos; mandatos repetidos ficam na mesma ficha. Substituições ocasionais em viagens, membros de juntas e eleitos não empossados não são contados como presidentes adicionais.
-- **Seis salas conectadas por níveis**: Entrada → Sala 1 → descida → Sala 2 → … → Sala 6. No fundo de cada sala há uma porta com escada real (seis degraus, com colisão) até um patamar, onde a porta da sala seguinte é aberta por interação. Há elevador acessível (transição direta) ao lado da escada, porta de retorno à sala anterior (chega-se ao patamar e sobe-se a escada), menu de acesso direto às seis salas e botão ⌂ de volta à entrada. Só a sala atual é montada; a seguinte é preparada quando o visitante chega à escada. A troca entre salas é apresentada como carregamento ("Descendo para o próximo nível"), sem fingir uma escada contínua entre ambientes que não existem ao mesmo tempo.
-- **Identidade de museu**: verde-escuro, pedra creme e latão, luz quente sobre as peças, piso, paredes, portas e sinalização (sala, período, direção, mapa do percurso). Cada era tem detalhes próprios: pilastras (Espada), arcos e friso (Oligárquica), art déco (Vargas), faixa de azulejos geométrica (1946), concreto sóbrio e luz mais fria (Ditadura), painéis de vidro (Nova República).
-- **Estações**: cada presidente tem uma composição única — busto 3D como peça principal, pedestal de pedra com faixa de latão, placa com nome e período e anel de destaque ao se aproximar. A fotografia histórica, com créditos, fica na ficha. O conceito 2D gerado por IA fica em uma "área de desenvolvimento" recolhida na ficha, identificado como conceito 2D; não aparece na sala.
-- **Bustos v2** (`dist/bust-sculpt.js`): geometria procedural com formato de rosto, mandíbula, nariz, sobrancelha, orelhas, cabelo (penteado lateral, para trás, ondulado, calvície, bob), barba (cheia, em ponta, aparada, cavanhaque), bigodes, óculos e trajes (farda com dragonas e medalhas, colarinho de época com gravata-borboleta, terno, terno moderno, blazer). Bronze com reflexos de ambiente; malhas unidas por material para manter poucas chamadas de desenho. Os perfis vêm de revisão visual grosseira das fotografias públicas: são estilizados e provisórios, sem fidelidade facial garantida. Deodoro e Floriano (Sala 1) foram o piloto com revisão manual mais detalhada; os outros 34 usam o mesmo processo e aguardam revisão individual. Os GLB e prévias anteriores continuam em `dist/assets/busts/` e `dist/assets/studies/`.
-- **Personagem do visitante** (`dist/avatar-model.js`): estilo próprio, com cabeça, tronco, braços com cotovelo, pernas com joelho, pés, rosto, cabelo visível, roupas com formas distintas (blazer, camisa, moletom, vestido, casaco longo, macacão, camiseta), calçados, acessórios (óculos, chapéu, boné, cachecol, mochila, fones), animação parada e de caminhada e rotação na direção do movimento. Personalização de nome, tom de pele, penteado e cor, roupa e cor, calçado e acessório, sem restrição por gênero. A prévia 3D e o personagem da sala usam a mesma função de montagem.
-- **Três câmeras**: primeira pessoa (avatar oculto), terceira pessoa (sobre o ombro, sem atravessar paredes nem teto) e visão elevada (sala em corte, com clique no chão para caminhar até o ponto, contornando pedestais). A troca mantém a posição, zoom e inclinação são limitados e a câmera é independente do avatar.
-- **Narração**: 19 MP3 ElevenLabs (voz Paulo — Eleven v4, dramatização educativa) e síntese do navegador para os demais. Uma narração por vez; para ao fechar a ficha, trocar de presidente ou de sala.
-- **Quizzes**: três perguntas por sala e revisão geral com seis.
-- **Acesso sem caminhada**: busca, filtro, linha do tempo, fichas, fontes e quiz funcionam fora da sala 3D; há alternativa em texto sem WebGL.
-- **Conta e perfil**: tela com abas Convidado, Entrar, Criar conta, Recuperar senha e Perfil, com rótulos, validação, mostrar/ocultar senha, estado de carregamento e mensagens claras. Sem servidor configurado (caso da publicação no Vercel) os formulários aparecem desativados com explicação e a visita segue como convidado. A recuperação só é anunciada quando o servidor declara envio de e-mail (`passwordRecovery: true`); o backend local ainda não envia e-mails e informa isso.
+Não abra o HTML diretamente com `file://`. Na pasta do projeto, rode:
+
+```sh
+python3 -m http.server 8000 --directory dist
+```
+
+Depois abra http://localhost:8000. Também dá para usar `iniciar.sh` (Linux e macOS) ou `iniciar_windows.bat` (Windows).
+
+Os testes e o backend opcional precisam de Node.js 18 ou mais recente.
+
+## Testes
+
+```sh
+npm test
+```
+
+```sh
+npm run check
+```
+
+`npm test` executa 69 testes automatizados. `npm run check` verifica a sintaxe de todos os módulos e depois executa os mesmos testes. O que eles cobrem:
+
+- **Quiz** (`tests/quiz.test.js`): 10 questões por sala e 60 no total; IDs e enunciados únicos; quatro alternativas distintas; resposta, explicação e fonte em todas; o trecho de apoio de cada questão existe na ficha correspondente; o embaralhamento preserva a resposta correta; sessões de 5 sem repetição; revisão geral com 2 de cada sala; pontuação que não duplica com cliques repetidos.
+- **Interação** (`tests/interaction.test.js`): Espaço, Enter e E acionam uma única interação; a repetição automática da tecla mantida não repete a ação; as teclas são ignoradas em campos de texto; Espaço e Enter sobre botões e links ficam com o navegador; nada é capturado com o controle pausado; o totem de quiz é alcançável em todas as salas e não é selecionado a partir das chegadas.
+- **Demais testes**: planta, escada, colisão e caminhos; câmeras e entrada; personagem e bustos; catálogo e fontes; narração; controle de video game; backend (cadastro, login, isolamento de progresso, CORS, gravação atômica).
 
 ## Controles
 
-**Computador**: WASD caminham; ↑/↓ andam; ←/→ giram a câmera; arraste com o mouse para olhar; roda do mouse ou +/− aproximam; **E** interage com a peça ou porta mais próxima (Enter também, com foco na sala); **C** troca a câmera; Z/X giram o busto selecionado. Na visão elevada, clique no chão para caminhar. Clique em um busto ou placa abre a ficha diretamente. Perto de um banco, **E** faz o personagem sentar (de frente para os bustos daquele lado); andar ou **E** de novo levanta. Na visão elevada, clicar no banco leva o personagem até ele.
+**Computador**
 
-**Na ficha**: o busto 3D aparece acima dos botões Girar e Frente e gira na hora (também arrastando ou com ←/→ quando o busto tem foco); se a peça está na sala atual, o busto da sala gira junto.
+- **WASD** caminham; **↑/↓** andam; **←/→** giram a câmera; arrastar com o mouse olha em volta; a roda do mouse ou **+/−** aproximam e afastam.
+- **Espaço**, **Enter** ou **E** interagem com o objeto selecionado: abrem a ficha do busto, abrem uma porta, fazem o personagem sentar ou levantar e abrem o quiz no totem.
+  - A interação só acontece com o objeto próximo indicado em "SELECIONADO". Segurar a tecla não repete a ação.
+  - As teclas não são capturadas enquanto se digita ou enquanto uma ficha, menu, quiz ou formulário está aberto.
+  - Espaço e Enter sobre um botão ou link fazem o que o navegador faz normalmente, sem acionar a sala junto.
+  - O Espaço só deixa de rolar a página enquanto a visita está ativa.
+- **C** troca a câmera; **Z/X** giram o busto selecionado. Na visão elevada, clicar no chão leva o personagem até o ponto. Clicar num busto, numa placa ou no totem também interage.
+- **Na ficha**: o busto 3D aparece acima dos botões Girar e Frente e pode ser arrastado ou girado com ←/→ quando está em foco. Se a peça está na sala atual, o busto da sala gira junto.
 
-**Celular/tablet**: joystick virtual à esquerda; arraste em qualquer outro ponto da sala para girar a câmera (dois dedos ao mesmo tempo funcionam: um no joystick, outro na tela); pinça aproxima; botão **E** grande à direita, junto ao polegar, e botão de câmera ao lado. As setas ← → no alto levam direto à peça anterior/seguinte.
+**Celular e tablet**
 
-**Controle de video game** (Gamepad API, mapeamento padrão — Xbox, PlayStation e similares conectados ao computador, console com navegador ou TV): analógico esquerdo caminha, direito gira a câmera; **A** interage; **B** volta/fecha; **Y** troca a câmera; **X** ou Start mostram os controles; LB/RB vão à peça anterior/seguinte; LT/RT aproximam/afastam; Select alterna a tela cheia. Em fichas e menus, direcional ou analógico move o foco e A confirma.
+- O joystick virtual fica à esquerda. Arraste em qualquer outro ponto para girar a câmera; um dedo no joystick e outro na tela funcionam ao mesmo tempo. A pinça aproxima.
+- O botão grande à direita interage com o objeto selecionado e mostra a ação (por exemplo, "Abrir ficha" ou "Abrir quiz"). Ao lado fica o botão de câmera.
+- As setas ← → no alto levam à peça anterior ou seguinte.
 
-**Controle remoto de TV**: setas andam e giram, OK (Enter) interage com a sala em foco; nas janelas, setas movem o foco entre os botões e Voltar fecha.
+**Controle de video game** (Gamepad API, mapeamento padrão): o analógico esquerdo caminha e o direito gira a câmera. **A** interage, **B** volta ou fecha, **Y** troca a câmera, **X** ou Start mostram os controles. LB/RB vão à peça anterior/seguinte, LT/RT aproximam/afastam e Select alterna a tela cheia. Em fichas e menus, o direcional move o foco e A confirma.
 
-**Telas**: em tablets e celulares as salas viram uma faixa horizontal e a galeria ocupa a largura toda; com o celular deitado, a galeria ocupa a tela inteira com controles compactos; em TVs e telas grandes (a partir de 1600 px) a interface fica maior e o foco mais visível; áreas seguras de aparelhos com recorte são respeitadas.
+**Controle remoto de TV**: as setas andam e giram, OK (Enter) interage com a sala em foco. Nas janelas, as setas movem o foco e Voltar fecha.
 
-Os controles pausam ao abrir fichas, conta, personalização e menus; não movem o personagem ao digitar; são limpos ao perder foco ou cancelar o toque; e não rolam a página. Em WebXR, use controles com raio ou seleção por olhar.
+Os controles pausam ao abrir fichas, quiz, conta, personalização e menus, e voltam ao fechar, com o foco de volta à sala. Em WebXR, use controles com raio ou seleção por olhar.
 
-## Acessibilidade e desempenho
+## Telas e responsividade
 
-Acervo completo sem caminhada; texto sem WebGL; foco visível e navegação por teclado; placas de alto contraste; `prefers-reduced-motion` reduz transições, balanço da caminhada e animação da porta; elevador como rota alternativa à escada; qualidade gráfica Alta/Baixa (densidade de pixels e luzes extras), com Baixa por padrão em telas de toque; carregamento por sala com descarte de texturas, materiais e bustos de salas distantes.
+- **Computador**: lista de salas à esquerda e galeria ao lado.
+- **Tablet e celular**: as salas viram uma faixa horizontal e a galeria ocupa a largura toda.
+- **Celular em pé**: o menu do topo passa para uma segunda linha com rolagem própria, sem alargar a página.
+- **Celular deitado**: a galeria ocupa a altura da tela e os controles ficam compactos.
+- **TV e telas a partir de 1600 px**: a interface fica maior e o foco mais visível.
+- Botões de toque têm pelo menos 44 × 44 px e as áreas seguras de telas com recorte são respeitadas.
+- Janelas longas (fichas, quiz, fontes, conta) rolam por dentro. No quiz em celular, os botões Voltar e Próxima ficam fixos no rodapé da janela.
+- A câmera e a renderização se ajustam quando a área 3D muda de tamanho: redimensionamento, rotação do aparelho ou teclado virtual.
+- O texto de abertura fica sobre um painel próprio, legível sobre qualquer parte da cena.
 
-## Arquivos
+## Quiz
 
-- `dist/index.html`, `museum.css`, `museum.js`: interface, conta, personalização, controles e integração.
-- `dist/scene.js`: sala ativa, estações, portas, escada, elevador, avatar, câmeras e painéis XR.
-- `dist/world.js`: planta das salas, áreas caminháveis, degraus, colisão, busca de caminho e interação por proximidade (puro, testado).
-- `dist/camera-rig.js`: os três modos de câmera e a colisão da câmera (puro, testado).
-- `dist/input.js`: teclado, joystick, pausa e suavização do movimento (puro, testado).
-- `dist/avatar.js` e `dist/avatar-model.js`: dados, persistência e modelo 3D do personagem.
-- `dist/bust-sculpt.js`: bustos v2 e perfis por presidente. `dist/busts.js` e `catalog-busts.js` permanecem para os GLB anteriores.
-- `dist/forms.js`: validação dos formulários de conta.
-- `dist/gamepad.js`: leitura do controle de video game, zona morta, repetição e navegação por foco (puro, testado).
-- `dist/catalog.js`: 36 biografias, roteiros, fontes, salas, casos especiais e quizzes (corte histórico 02/11/2026).
-- `dist/assets/`: retratos com créditos, GLB anteriores, prévias, áudios e manifesto.
-- `docs/capturas/`: imagens reais da implementação, renderizadas no navegador.
-- `tests/`: quiz, catálogo, modelos, narração, backend, planta/colisão/escada/caminhos, câmeras/entrada, personagem/bustos/formulários.
-
-`content.js` e `app.js` são a versão inicial de cinco peças, preservada como referência.
-
-## Testes e verificação
-
-`npm run check` verifica a sintaxe e executa 57 testes (34 anteriores e 23 novos, incluindo bancos em todas as salas e controle de video game). Os novos cobrem: estações sem sobreposição e corredor livre; portas de cada sala; escada fechada bloqueando e aberta descendo degrau a degrau sem cair; colisão com paredes e pedestais; caminho contornando pedestal e respeitando porta fechada; interação por proximidade; chegadas seguras; ciclo e limites das câmeras; terceira pessoa sem atravessar parede/teto; movimento relativo à câmera; teclado, joystick, pausa e limpeza; não mover ao digitar; aceleração; peças do personagem; persistência do convidado; 36 perfis de busto distintos; validação dos formulários.
-
-Verificação no navegador integrado (desktop emulado e celular emulado 375×812; **não houve teste em aparelho físico nem headset**): entrar como convidado; personalizar e confirmar a mesma aparência na sala; caminhar nos três modos; contornar o pedestal de Floriano pela visão elevada; abrir a ficha, reproduzir, pausar, continuar e parar o MP3 ElevenLabs de Lula; fechar a ficha e retomar a caminhada; abrir a porta, descer a escada até o patamar e entrar na Sala 2; voltar ao patamar da Sala 1 e subir; elevador da Sala 2 para a Sala 3; porta final da Sala 6; recarregar e recuperar aparência e progresso; joystick por toque emulado; memória estável em dois ciclos pelas seis salas. Parte da verificação rodou com o laço de animação acionado manualmente porque o painel do navegador estava em segundo plano.
-
-## Limitações
-
-- Bustos estilizados e provisórios; 34 de 36 aguardam revisão individual com comparação às fotografias.
-- Sem sincronização labial de fonemas; 17 presidentes usam a voz do navegador.
-- Conforto, legibilidade e FPS ainda precisam de teste em celulares, tablets e headsets reais.
-- O backend local grava em arquivo e não serve para o Vercel; contas na publicação exigem um provedor com banco de dados. O envio de e-mail de recuperação não está implementado.
-- Revisão acadêmica final dos roteiros pendente.
-
-## Créditos
-
-Esculturas, personagem e ilustração vetorial originais, produzidos por código, sem modelos ou texturas externas. Não são digitalizações nem retratos oficiais. As 36 fotografias têm licença individual (domínio público, CC BY ou CC BY-SA) conforme `dist/assets/credits.json`. A-Frame/Three.js: licença MIT distribuída com a biblioteca. Fontes históricas no catálogo; dados públicos em `dist/DADOS_PUBLICOS.md` e `dist/public-data.js`.
-
-## Narrações ElevenLabs e piloto do Lula
-
-19 gravações finais estão em `dist/assets/audio/` e no manifesto; os outros 17 roteiros estão em `scripts/narracoes-pendentes.json`. Sem marcações temporais exportadas, o roteiro aparece completo em vez de legendas sincronizadas. O gerador `scripts/prepare-lula-audio.py` roda somente localmente e recebe credenciais do ambiente. `lula-piloto.html` traz o personagem animado do Lula (piscar, cabeça e boca guiadas pela amplitude do áudio), que representa Lula, não a pessoa visitante.
+- **Banco**: 60 questões em `dist/quiz-bank.js`, 10 por sala. As 18 questões anteriores foram mantidas e ganharam uma quarta alternativa.
+- **Campos de cada questão**: ID único (`r1-01` … `r6-10`), sala e período, enunciado, quatro alternativas, uma resposta correta, explicação educativa e fonte.
+- **Fonte**: cada questão aponta para a ficha de um presidente (`panel`) e leva a fonte oficial dessa ficha (Biblioteca da Presidência da República ou Arquivo Nacional). O campo `evidence` guarda o trecho da ficha que sustenta a resposta, e um teste confere que esse trecho existe. Não entraram questões sem apoio nas fichas.
+- **Sessões**: cada quiz de sala sorteia 5 das 10 questões. A revisão geral sorteia 12, 2 de cada sala. Não há repetição e as alternativas são embaralhadas, preservando a resposta correta.
+- **Durante o quiz**: aparecem a sala e o período, a questão atual (por exemplo, "Questão 2 de 5"), a barra de progresso e os acertos até o momento. Depois de cada resposta vêm a correta, a explicação e o link da fonte.
+- **Resposta única**: cada questão aceita uma resposta só, e cliques repetidos não somam pontos.
+- **Resultado**: placar e revisão de todas as questões, com explicações e fontes. "Tentar novamente" sorteia outra sessão.
+- **Onde abrir**: no totem da sala (aproximar e usar clique, toque, Espaço ou Enter), no botão "Quiz desta sala" abaixo da galeria e em "Revisão geral" no acervo em texto.
+- **Ao abrir**: a narração para e a movimentação pausa. A tecla usada para abrir não responde à primeira pergunta.
+- **Ao fechar**: os controles e o foco voltam à sala.
+- **Onde o resultado fica salvo**:
+  - **Convidado**: só neste dispositivo, com aviso na tela.
+  - **Com conta**: no perfil, apenas com backend configurado e sessão ativa (pela sincronização de progresso existente).
 
 ## Backend opcional
 
+O backend é um servidor Node.js que grava em arquivo JSON e serve para uso local e demonstração. Ele não funciona no Vercel. Para iniciar:
+
 ```sh
-GP_ADMIN_EMAILS=admin@exemplo.org npm run backend
+npm run backend
 ```
 
-Depois abra o museu com `?backend=http://localhost:8787`. Com o backend, cadastro, login, perfil e sincronização de progresso e aparência funcionam localmente. Área administrativa demonstrativa em `dist/admin.html`; esquema em `docs/backend-schema.sql` e variáveis em `docs/env.example`.
+Depois abra o museu com `?backend=http://localhost:8787`. Com o backend ativo funcionam cadastro, login, perfil e sincronização de progresso, aparência e resultados de quiz.
+
+Variáveis de ambiente: `PORT` (padrão 8787), `GP_DATA_FILE` (padrão `data/db.json`) e `GP_ALLOWED_ORIGINS` (origens permitidas no CORS, separadas por vírgula). O arquivo `docs/env.example` traz um exemplo sem segredos, e `docs/backend-schema.sql` traz o esquema de referência.
+
+Para tornar uma conta administradora, promova pela linha de comando (não há promoção pela interface):
+
+```sh
+node server/server.js --promote admin@exemplo.org
+```
+
+A área administrativa demonstrativa fica em `dist/admin.html`. Nenhum segredo fica no repositório nem no navegador: chaves como a do ElevenLabs só devem existir no ambiente de quem executa os scripts.
+
+## Narrações
+
+- **ElevenLabs**: 19 narrações em `dist/assets/audio/`, listadas em `manifest.json`. Voz Paulo, Eleven v4, em dramatização educativa: não imitam a voz dos presidentes.
+- **Pendentes**: os outros 17 roteiros estão em `scripts/narracoes-pendentes.json`.
+- **Voz do navegador**: sem MP3, o site usa a síntese de voz do navegador. Se ela não estiver disponível, o roteiro continua legível.
+- **Legendas**: como o ElevenLabs não exportou marcações de tempo, o roteiro aparece completo em vez de legendas sincronizadas.
+- **Geração**: o script `scripts/prepare-lula-audio.py` roda só localmente e lê a chave do ambiente.
+
+## Fontes, créditos e licenças
+
+- **Biografias**: Biblioteca da Presidência da República e Arquivo Nacional, com links por ficha, mais fontes complementares do Senado. Lista completa em "Fontes e créditos", no site.
+- **Dados públicos**: `dist/DADOS_PUBLICOS.md` e `dist/public-data.js`.
+- **Fotografias**: as 36 têm licença individual (domínio público, CC BY ou CC BY-SA), registrada em `dist/assets/credits.json`.
+- **Bustos, personagem, totem e ilustração vetorial**: originais, produzidos por código, sem modelos ou texturas externas. Não são digitalizações nem retratos oficiais.
+- **A-Frame e Three.js**: licença MIT, distribuída com a biblioteca.
+- **Narrações e quizzes**: as narrações são dramatizações educativas, não citações nem gravações históricas. As questões do quiz resumem as fichas e citam a mesma fonte.
+
+## Verificação no navegador
+
+**Emulação**: tudo abaixo foi verificado no Chromium automatizado, sem GPU (renderização WebGL por software). O aparelho é emulado: tamanho de tela, toque e orientação. **Não houve teste em aparelho físico nem em headset.**
+
+- **Computador (1440 × 900)**:
+  - Chegar a um busto e abrir a ficha com Espaço e, depois, com Enter. Abre uma ficha só, e segurar o Espaço não abre outra.
+  - Fechar a ficha: o foco volta à sala.
+  - Caminhar até o totem: aparece "Quiz desta sala · República da Espada · 1889–1894".
+  - Abrir o quiz com Espaço: a página não rola, a primeira pergunta não é respondida sozinha, o foco vai para o enunciado e W não move o personagem.
+  - Responder as 5 questões (clicar duas vezes não soma ponto duas vezes) e ver o placar com a revisão e o aviso de modo convidado. O resultado fica salvo no `localStorage`.
+  - Usar "Tentar novamente", fechar e voltar a caminhar.
+  - Abrir a revisão geral: são 12 questões.
+  - Nenhum erro no console e nenhuma rolagem horizontal.
+- **Celular em pé (iPhone 13), deitado e tablet (iPad)**: caminhar com o joystick por toque até o totem, abrir o quiz pelo botão de interação, responder, ver o resultado, fechar e voltar a caminhar. Nenhuma rolagem horizontal em nenhum dos três.
+
+## Limitações atuais
+
+- **Bustos**: estilizados e provisórios, sem fidelidade facial validada. 34 dos 36 aguardam revisão individual.
+- **Narração**: 17 presidentes ainda usam a voz do navegador, e não há sincronização labial de fonemas.
+- **Desempenho e conforto**: FPS, legibilidade e conforto não foram medidos em celulares, tablets, TVs e headsets reais. O desempenho medido aqui não representa um aparelho com GPU.
+- **Totem do quiz**: o texto da superfície 3D é só sinalização. As perguntas sempre abrem na janela HTML.
+- **Conteúdo**: as questões dependem do texto das fichas. Uma revisão acadêmica final dos roteiros e das questões continua pendente.
+- **Backend e contas**: o backend local grava em arquivo e não serve para o Vercel; contas na publicação exigem um provedor com banco de dados. O envio de e-mail de recuperação não está implementado.
+
+## Próximos passos
+
+- Testar em aparelhos físicos (celulares Android e iOS, tablets, TV) e em headset WebXR.
+- Fazer a revisão individual dos 34 bustos restantes com comparação às fotografias.
+- Gravar os 17 roteiros pendentes e exportar marcações de tempo para legendas sincronizadas.
+- Fazer a revisão acadêmica dos roteiros e das 60 questões, ampliando o banco com novas fontes verificadas.
+- Integrar um provedor de contas com banco de dados para a publicação.

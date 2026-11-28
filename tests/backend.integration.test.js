@@ -19,7 +19,8 @@ function request(method, p, body, headers = {}) {
 }
 
 test.before(async () => {
-  const port = 18787;
+  // Porta aleatória: um servidor esquecido por outra execução não interfere.
+  const port = 18000 + Math.floor(Math.random() * 1500);
   baseUrl = 'http://127.0.0.1:' + port;
   server = spawn('node', ['server/server.js'], {
     env: { ...process.env, PORT: String(port), GP_DATA_FILE: dataFile, GP_ALLOWED_ORIGINS: 'http://127.0.0.1:' + port },
@@ -35,7 +36,9 @@ test.before(async () => {
 test.after(async () => {
   console.log('TEARDOWN START');
   if (server && server.pid) {
-    try { execSync('taskkill /F /PID ' + server.pid, { stdio: 'ignore' }); } catch (e) { console.log('kill err', e.message); }
+    // Windows precisa de taskkill; nos demais sistemas o processo filho é encerrado diretamente.
+    if (process.platform === 'win32') { try { execSync('taskkill /F /PID ' + server.pid, { stdio: 'ignore' }); } catch (e) { console.log('kill err', e.message); } }
+    else server.kill('SIGTERM');
   }
   await new Promise(res => setTimeout(res, 500));
   try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) { console.log('rm err', e.message); }
@@ -50,9 +53,9 @@ test('health returns ok', async () => {
 });
 
 test('OPTIONS preflight allowed origin', async () => {
-  const r = await fetch(baseUrl + '/health', { method: 'OPTIONS', headers: { Origin: 'http://127.0.0.1:18787' } });
+  const r = await fetch(baseUrl + '/health', { method: 'OPTIONS', headers: { Origin: baseUrl } });
   assert.equal(r.status, 204);
-  assert.equal(r.headers.get('access-control-allow-origin'), 'http://127.0.0.1:18787');
+  assert.equal(r.headers.get('access-control-allow-origin'), baseUrl);
 });
 
 test('OPTIONS preflight disallowed origin', async () => {

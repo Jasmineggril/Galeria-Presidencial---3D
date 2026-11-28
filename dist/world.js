@@ -18,6 +18,8 @@ export const STATION_SPACING = 5.4;
 export const STATION_X = 5;
 export const PEDESTAL_RADIUS = 0.62;
 export const BENCH_SEAT = 0.5;
+export const QUIZ_X = 6.3;
+export const QUIZ_RADIUS = 0.5;
 const ENTRY_Z = 7;
 const STAIR_X0 = -3.4, STAIR_X1 = -0.6;
 const LANDING_X0 = -4.6, LANDING_X1 = 0.6;
@@ -59,6 +61,9 @@ export function roomLayout({ roomId = 1, count = 2, totalRooms = 6 } = {}) {
       for (const off of [-0.6, 0, 0.6]) obstacles.push({ x, z: z + off, radius: 0.42, kind: 'bench' });
     }
   }
+  // Totem do quiz da sala: perto da entrada, à direita, voltado para o corredor.
+  const quiz = { x: QUIZ_X, z: ENTRY_Z - 3, rotation: -90 };
+  obstacles.push({ x: quiz.x, z: quiz.z, radius: QUIZ_RADIUS, kind: 'quiz' });
   const landingZ1 = zEnd - STAIR_LENGTH, landingZ0 = landingZ1 - LANDING_LENGTH;
   const doors = [];
   doors.push({ id: 'entry', kind: first ? 'lobby' : 'up', x: 0, z: ENTRY_Z, width: 2.4, facing: 180, target: first ? null : roomId - 1 });
@@ -91,7 +96,7 @@ export function roomLayout({ roomId = 1, count = 2, totalRooms = 6 } = {}) {
   return {
     roomId, first, last, count, zEnd, entryZ: ENTRY_Z, landingZ0, landingZ1,
     halfWidth: HALL_HALF_WIDTH, ceiling: CEILING, stair: { x0: STAIR_X0, x1: STAIR_X1 }, landing: { x0: LANDING_X0, x1: LANDING_X1, ceiling: LANDING_CEILING },
-    stations, obstacles, benches, doors, walk, volume, spawns
+    stations, obstacles, benches, quiz, doors, walk, volume, spawns
   };
 }
 
@@ -239,7 +244,7 @@ export function findPath(layout, from, to, open, { cell = 0.4, maxNodes = 20000 
 }
 
 /** Peça ou porta mais próxima, priorizando o que está à frente do visitante. */
-export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2.3, doorReach = 1.9, benchReach = 0.9 } = {}) {
+export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2.3, doorReach = 1.9, benchReach = 0.9, quizReach = 1.3 } = {}) {
   const fx = -Math.sin(heading), fz = -Math.cos(heading);
   const candidates = [];
   for (const s of layout.stations) {
@@ -253,6 +258,10 @@ export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2
     const dx = Math.max(0, Math.abs(pos.x - b.x) - b.width / 2), dz = Math.max(0, Math.abs(pos.z - b.z) - b.depth / 2);
     const d = Math.hypot(dx, dz);
     if (d <= benchReach) candidates.push({ type: 'bench', index: b.index, x: b.x, z: b.z, d });
+  }
+  if (layout.quiz && Math.abs(pos.y ?? 0) <= 0.5) {
+    const q = layout.quiz, d = Math.hypot(pos.x - q.x, pos.z - q.z) - QUIZ_RADIUS;
+    if (d <= quizReach) candidates.push({ type: 'quiz', x: q.x, z: q.z, d });
   }
   for (const door of layout.doors) {
     const dy = Math.abs((pos.y ?? 0) - (door.y ?? 0));

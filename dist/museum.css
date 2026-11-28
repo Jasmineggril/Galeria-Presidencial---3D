@@ -175,3 +175,118 @@ dialog.avatar-dialog[open],dialog.account-dialog[open]{display:block!important;g
 /* Com controle de video game: foco grande e dica do botão A. */
 html.gamepad :focus-visible,html.gamepad :focus{outline:4px solid #d4b879!important;outline-offset:4px}
 html.gamepad .touch-controls{display:none!important}
+
+/* ===== Interação por Espaço/Enter, totem do quiz e revisão de responsividade ===== */
+/* Abertura: texto escuro sobre painel próprio, legível sobre qualquer parte da cena. */
+.entry-overlay{background:linear-gradient(90deg,#20302a99,#20302a33 70%,transparent);color:var(--ink)}
+.entry-copy{background:#f6f3ebf5;padding:32px 36px;box-shadow:0 18px 50px #0003;border-left:4px solid var(--gold);max-width:480px;margin:0}
+.entry-copy .eyebrow{color:#7a5d2e;font-size:11px}
+.entry-copy h2{color:var(--ink)}
+.entry-copy p{color:#3e4a43;font-size:15px;max-width:none}
+.entry-actions .primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+.entry-actions .primary:hover{background:#2a5a4c}
+.entry-actions .text-button{color:var(--ink);text-decoration:underline;text-underline-offset:4px;background:none;min-height:44px;padding:0}
+.entry-meta{color:#5d5a4b;font-size:11px;margin-top:22px}
+/* Indicação do objeto selecionado. */
+.interact-prompt .interact-copy{display:flex;flex-direction:column;min-width:0;gap:1px}
+.interact-prompt .interact-kicker{font:600 10px/1.2 Arial,sans-serif;letter-spacing:1.4px;color:#d7c493}
+.interact-prompt #interact-text{font-size:14px;line-height:1.3;overflow:hidden;text-overflow:ellipsis}
+.interact-prompt .interact-keys{font-size:12px;color:#e6dcc3}
+.interact-prompt .primary{min-height:44px}
+.touch-actions #interact-button{font:600 12px/1.15 Arial,sans-serif;padding:6px;white-space:normal;overflow-wrap:anywhere}
+/* Quiz */
+.quiz-dialog{width:min(720px,calc(100vw - 24px));padding:44px 48px 36px;overflow:auto;overscroll-behavior:contain}
+.quiz-dialog h2{outline:none;margin:10px 0 18px}
+.quiz-period{font-size:13px;color:#5d6a5f;margin:6px 0 0}
+.quiz-score{font-size:13px;color:#4e5c51;margin:-12px 0 14px;min-height:1.2em}
+.quiz-option{min-height:52px;font-size:15px;line-height:1.4}
+.quiz-option .letter{flex:0 0 auto}
+.quiz-feedback{font-size:14px;color:#3e4a43}
+.quiz-source{font-size:13px;margin:0}.quiz-source a{text-decoration:underline;overflow-wrap:anywhere}
+.quiz-save-note{font-size:13px;background:#efe8d8;border-left:3px solid var(--gold);padding:8px 12px;margin:12px 0 0}.quiz-save-note:empty{display:none}
+.quiz-review{margin:18px 0 0;padding-left:1.2rem;display:grid;gap:12px;font-size:14px;line-height:1.55}
+.quiz-review li{padding-left:4px}.quiz-review li strong{display:block;font-weight:600}.quiz-review li.correct strong{color:#2f5e3c}.quiz-review li.incorrect strong{color:#8a3d33}
+.quiz-review span{display:block;color:#4b574e}.quiz-review a{font-size:13px;text-decoration:underline;overflow-wrap:anywhere}
+.quiz-actions{flex-wrap:wrap}.quiz-actions button{min-height:44px}
+/* Diálogos longos rolam por dentro, sem cortar conteúdo, também com teclado virtual aberto. */
+dialog{max-height:min(88vh,92dvh);overflow:auto;overscroll-behavior:contain}
+.info-dialog{width:min(720px,calc(100vw - 24px))}
+.close-dialog{width:44px;height:44px}
+/* Alvos de toque confortáveis em telas de toque. */
+@media (pointer:coarse){
+ .tool-button,.camera-modes button,.room-button,.room-actions button,.mobile-move button,.narration-controls button,.card-button,.btn-link,.avatar-turn button,.avatar-form .option-chip,.account-tabs [role=tab],.toggle-password,.audio-dock button,.text-button{min-height:44px}
+ .tool-button{min-width:44px}
+ .masthead nav button{min-height:44px}
+}
+/* Textos mínimos legíveis. */
+.route li{font-size:11px}.route-hint{font-size:12px}.gallery-label{font-size:11px}.disclaimer{font-size:12px!important}.portrait-credit{font-size:12px!important}.model-tag{font-size:10px}.room-button small{font-size:11px}.institution{font-size:11px}
+/* Cabeçalho: no celular, a navegação vai para uma segunda linha com rolagem própria. */
+.masthead nav{min-width:0}
+.masthead nav button{white-space:nowrap}
+@media(max-width:860px){
+ .masthead{height:auto;flex-wrap:wrap;gap:4px 16px;padding:10px max(4%,env(safe-area-inset-left)) 4px}
+ .masthead nav{order:3;flex:1 1 100%;margin-left:0;overflow-x:auto;gap:4px;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+ .masthead nav::-webkit-scrollbar{display:none}
+ .masthead nav button,.masthead nav button:last-child{display:inline-flex;align-items:center;font-size:13px;padding:0 12px;min-height:44px;flex-shrink:0;border:1px solid #d9d5c8;border-radius:999px;background:#fffcf5}
+}
+/* Celular em pé */
+@media(max-width:700px){
+ .museum-heading h1{font-size:40px}
+ .museum-heading p{font-size:15px}.museum-heading .head-note{font-size:13px}
+ .entry-overlay{padding:12px;align-items:flex-end;background:linear-gradient(0deg,#20302a99,transparent)}
+ .entry-copy{padding:20px 18px;max-width:none;width:100%}
+ .entry-copy h2{font-size:28px;margin:10px 0}
+ .entry-copy p{font-size:14px;line-height:1.55}
+ .entry-actions{margin-top:16px;gap:6px}
+ .entry-meta{margin-top:12px}
+ .quiz-dialog{padding:52px 18px 22px}
+ .quiz-dialog h2{font-size:23px}
+ .quiz-option{padding:12px 14px;gap:12px;font-size:14px}
+ .quiz-actions{flex-direction:column-reverse;align-items:stretch;gap:8px}.quiz-actions button{width:100%}
+ .info-dialog{padding:52px 18px 24px}
+ .room-actions{display:flex;flex-wrap:wrap}.room-actions button{flex:1 1 140px;font-size:13px}
+ .collection-card .card-button{font-size:13px}
+ .interact-prompt #interact-text{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+ .gallery{height:min(74dvh,640px);min-height:420px}
+ .view-caption{max-width:calc(100% - 128px)}
+}
+/* Celular deitado: a abertura cabe na altura disponível. */
+@media (orientation:landscape) and (max-height:560px){
+ .entry-overlay{padding:10px;align-items:center}
+ .entry-copy{padding:14px 18px;max-height:calc(100% - 20px);overflow:auto}
+ .entry-copy h2{font-size:24px;margin:6px 0}.entry-copy h2 br{display:none}
+ .entry-copy p{font-size:13px;line-height:1.5}
+ .entry-actions{margin-top:10px;flex-direction:row;flex-wrap:wrap;align-items:center}
+ .entry-meta{display:none}
+ .masthead{height:auto;padding-top:6px}
+ .museum-heading{padding:14px 4% 10px}.museum-heading h1{font-size:30px;margin:4px 0 6px}.museum-heading p{display:none}.museum-heading .head-note{display:none}
+}
+@media (orientation:landscape) and (max-height:560px) and (pointer:coarse){
+ .scene-tools .tool-button,.camera-modes button{min-height:44px;min-width:44px}
+}
+/* Áreas seguras nas laterais do cabeçalho e do conteúdo. */
+.masthead{padding-left:max(3%,env(safe-area-inset-left));padding-right:max(3%,env(safe-area-inset-right))}
+.toast,.audio-dock{bottom:max(20px,calc(env(safe-area-inset-bottom) + 12px))}
+/* Quiz no celular: espaço para o botão fechar e ações sempre visíveis no rodapé da janela. */
+.quiz-dialog #quiz-counter{display:block;padding-right:52px;line-height:1.6}
+@media(max-width:700px),(orientation:landscape) and (max-height:560px){
+ .quiz-dialog{padding-bottom:0}
+ .quiz-dialog .quiz-actions{position:sticky;bottom:0;background:var(--paper);margin:16px -18px 0;padding:10px 18px max(12px,env(safe-area-inset-bottom));border-top:1px solid #d9d5c8;z-index:2}
+ .quiz-feedback{min-height:0}
+}
+@media (orientation:landscape) and (max-height:560px){
+ .quiz-dialog{padding:46px 22px 0}
+ .quiz-dialog .quiz-actions{flex-direction:row;margin:12px -22px 0;padding-left:22px;padding-right:22px}.quiz-dialog .quiz-actions button{width:auto;flex:1}
+ .quiz-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .view-caption,.mobile-move{top:62px}
+}
+@media (orientation:landscape) and (max-height:560px){
+ .quiz-dialog{padding-top:20px}
+ .quiz-dialog h2{font-size:20px;line-height:1.3;margin:4px 0 8px;padding-right:48px}
+ .quiz-dialog #quiz-counter{font-size:10px}
+ .quiz-period{display:none}
+ .quiz-progress{margin-bottom:10px}
+ .quiz-score{margin:-4px 0 8px;font-size:12px}
+ .quiz-option{min-height:44px;padding:8px 12px;font-size:14px}
+ .quiz-dialog .close-dialog{top:8px;right:8px}
+}
