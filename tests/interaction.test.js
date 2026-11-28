@@ -67,3 +67,26 @@ test('cada sala tem um totem de quiz alcançável, fora do corredor e das chegad
     assert.notEqual(nearestInteractable(L, {x: 0, y: 0, z: L.quiz.z}, 0)?.type, 'quiz');
   });
 });
+
+test('abrir o quiz pausa os controles e fechar restaura controles e foco', async () => {
+  const {InputState, afterDialogClose} = await import('../dist/input.js');
+  const input = new InputState();
+  input.press('KeyW'); input.setJoystick(0.8, 0);
+  assert.ok(input.active);
+  // Abrir janela: controles desligados e entradas limpas (setMovement(false) + setJoystick(0,0)).
+  input.setEnabled(false);
+  assert.equal(input.active, false);
+  assert.equal(input.press('KeyW'), false, 'teclas ignoradas com o quiz aberto');
+  assert.deepEqual(input.axis(), {forward: 0, right: 0});
+  // Fechar durante a visita: retoma e devolve o foco à sala.
+  assert.deepEqual(afterDialogClose({entered: true}), {resume: true, focus: 'scene'});
+  input.setEnabled(true);
+  assert.equal(input.press('KeyW'), true);
+  assert.equal(input.axis().forward, 1);
+  // Outra janela ainda aberta ou troca de sala em andamento: não retoma.
+  assert.deepEqual(afterDialogClose({entered: true, dialogOpen: true}), {resume: false, focus: null});
+  assert.deepEqual(afterDialogClose({entered: true, travelling: true}), {resume: false, focus: null});
+  // Fora da visita (menu ou acervo em texto): foco volta a quem abriu, sem ligar o movimento.
+  assert.deepEqual(afterDialogClose({entered: false, openerConnected: true}), {resume: false, focus: 'opener'});
+  assert.deepEqual(afterDialogClose({entered: false}), {resume: false, focus: null});
+});

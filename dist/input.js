@@ -88,3 +88,15 @@ export function interactionKeyAction(e, { enabled = false, blocked = false, scen
   // E não tem ação nativa em botões: o atalho funciona com qualquer foco fora de campos.
   return { interact: !e.repeat, preventDefault: true };
 }
+
+/**
+ * Depois de fechar uma janela (ficha, quiz, menu): retoma os controles e devolve
+ * o foco à sala só quando a visita está ativa, nenhuma outra janela continua
+ * aberta e não há troca de sala em andamento. Fora da visita, o foco volta ao
+ * elemento que abriu a janela.
+ */
+export function afterDialogClose({ entered = false, dialogOpen = false, travelling = false, openerConnected = false } = {}) {
+  if (dialogOpen) return { resume: false, focus: null };
+  if (entered) return travelling ? { resume: false, focus: null } : { resume: true, focus: 'scene' };
+  return { resume: false, focus: openerConnected ? 'opener' : null };
+}

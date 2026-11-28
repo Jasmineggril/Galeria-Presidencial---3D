@@ -105,10 +105,10 @@ npm test
 npm run check
 ```
 
-`npm test` executa 69 testes automatizados. `npm run check` verifica a sintaxe de todos os módulos e depois executa os mesmos testes. O que eles cobrem:
+`npm test` executa 70 testes automatizados. `npm run check` verifica a sintaxe de todos os módulos e depois executa os mesmos testes. O que eles cobrem:
 
 - **Quiz** (`tests/quiz.test.js`): 10 questões por sala e 60 no total; IDs e enunciados únicos; quatro alternativas distintas; resposta, explicação e fonte em todas; o trecho de apoio de cada questão existe na ficha correspondente; o embaralhamento preserva a resposta correta; sessões de 5 sem repetição; revisão geral com 2 de cada sala; pontuação que não duplica com cliques repetidos.
-- **Interação** (`tests/interaction.test.js`): Espaço, Enter e E acionam uma única interação; a repetição automática da tecla mantida não repete a ação; as teclas são ignoradas em campos de texto; Espaço e Enter sobre botões e links ficam com o navegador; nada é capturado com o controle pausado; o totem de quiz é alcançável em todas as salas e não é selecionado a partir das chegadas.
+- **Interação** (`tests/interaction.test.js`): Espaço, Enter e E acionam uma única interação; a repetição automática da tecla mantida não repete a ação; as teclas são ignoradas em campos de texto; Espaço e Enter sobre botões e links ficam com o navegador; nada é capturado com o controle pausado; abrir o quiz pausa os controles e fechá-lo restaura controles e foco; o totem de quiz é alcançável em todas as salas e não é selecionado a partir das chegadas.
 - **Demais testes**: planta, escada, colisão e caminhos; câmeras e entrada; personagem e bustos; catálogo e fontes; narração; controle de video game; backend (cadastro, login, isolamento de progresso, CORS, gravação atômica).
 
 ## Controles
