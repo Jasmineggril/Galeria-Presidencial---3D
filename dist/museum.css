@@ -290,3 +290,32 @@ dialog{max-height:min(88vh,92dvh);overflow:auto;overscroll-behavior:contain}
  .quiz-option{min-height:44px;padding:8px 12px;font-size:14px}
  .quiz-dialog .close-dialog{top:8px;right:8px}
 }
+/* Quiz: estados claros das alternativas, selo e temas para revisar. */
+.quiz-option{position:relative}
+.quiz-option .state{margin-left:auto;font:600 11px/1 Arial,sans-serif;letter-spacing:.6px;text-transform:uppercase;padding:5px 8px;border-radius:999px;white-space:nowrap}
+.quiz-option.selected{border:2px solid var(--ink);background:#eef1ea;box-shadow:inset 4px 0 0 var(--gold)}
+.quiz-option.selected .state{background:var(--ink);color:#fff}
+.quiz-option.correct .state{background:#2f5e3c;color:#fff}
+.quiz-option.incorrect .state{background:#8a3d33;color:#fff}
+.quiz-option:not(:disabled):hover{border-color:#8f7a52}
+.quiz-feedback.ok{color:#2f5e3c}.quiz-feedback.error{color:#7d3a31}
+.quiz-badge{font-size:14px;line-height:1.5;background:#233e34;color:#f3eee0;padding:10px 14px;border-left:4px solid var(--gold);margin:4px 0 12px}
+.quiz-topics{border:1px solid #d9d5c8;background:#fffcf5;padding:12px 16px;margin:0 0 12px}
+.quiz-topics h3{font:20px Georgia,serif;margin:0 0 6px}
+.quiz-topics ul{margin:0;padding-left:1.1rem;font-size:14px;line-height:1.7}
+.text-button.inline{display:inline;min-height:0;padding:0;background:none;border:0;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font:inherit;cursor:pointer}
+@media (pointer:coarse){.text-button.inline{display:inline-block;min-height:44px;line-height:44px}}
+.quiz-actions .secondary{background:#e7e2d7;color:var(--ink);border:1px solid #cfc7b4;padding:12px 18px;min-height:44px}
+.quiz-actions .secondary[hidden]{display:none}
+@media(min-width:701px){.quiz-actions #quiz-back{margin-right:auto}}
+/* Nenhuma janela passa da largura da tela (a ficha fixava 540 px no celular, e
+   personagem e conta reaproveitam a classe da ficha com max-width maior). */
+dialog,dialog.detail-dialog,dialog.avatar-dialog,dialog.account-dialog,dialog.info-dialog,dialog.quiz-dialog{max-width:calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+@media(max-width:700px){dialog.detail-dialog[open]{width:calc(100vw - 16px)}}
+@media (orientation:landscape) and (max-height:560px){dialog.detail-dialog[open]{width:min(880px,calc(100vw - 16px))}}
+.avatar-form input,.avatar-form select{min-height:44px}
+.quiz-actions .secondary{font:600 13px Arial,sans-serif}
+@media(max-width:700px),(orientation:landscape) and (max-height:560px){
+ .quiz-dialog .result-number{font-size:56px;line-height:1.1;margin:4px 0 10px}
+ .quiz-dialog .quiz-actions{gap:6px}.quiz-dialog .quiz-actions button{min-height:44px;padding-top:10px;padding-bottom:10px}
+}

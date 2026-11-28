@@ -90,3 +90,33 @@ test('abrir o quiz pausa os controles e fechar restaura controles e foco', async
   assert.deepEqual(afterDialogClose({entered: false, openerConnected: true}), {resume: false, focus: 'opener'});
   assert.deepEqual(afterDialogClose({entered: false}), {resume: false, focus: null});
 });
+
+test('alvo fora do alcance, em outro nível ou atrás da parede não é selecionado', () => {
+  const L = roomLayout({roomId: 2, count: 10});
+  const st = L.stations[0];
+  // Longe de tudo, no meio do corredor.
+  assert.equal(nearestInteractable(L, {x: 0, y: 0, z: -8}, 0), null);
+  // Dentro do alcance o busto é selecionado; logo além do alcance (2,3 m da borda do pedestal), não.
+  const toward = Math.sign(-st.x), facing = toward > 0 ? -Math.PI / 2 : Math.PI / 2;
+  assert.equal(nearestInteractable(L, {x: st.x + toward * 2.4, y: 0, z: st.z}, facing)?.index, st.index);
+  const far = nearestInteractable(L, {x: st.x + toward * 3.1, y: 0, z: st.z}, facing);
+  assert.ok(!(far?.type === 'station' && far.index === st.index), 'busto fora do alcance');
+  // No patamar (nível de baixo), bustos e totem do salão não são selecionáveis.
+  const below = {x: (L.stair.x0 + L.stair.x1) / 2, y: -1.5, z: L.landingZ0 + 2.3};
+  const near = nearestInteractable(L, below, Math.PI);
+  assert.ok(!near || near.type === 'door', 'só portas do patamar');
+  // Do salão, a porta do patamar (um nível abaixo, atrás da parede do fundo) não é selecionada.
+  const down = L.doors.find(d => d.kind === 'down');
+  const top = nearestInteractable(L, {x: down.x, y: 0, z: L.zEnd + 0.4}, 0);
+  assert.notEqual(top?.id, 'down');
+});
+
+test('com vários objetos próximos, a escolha é única e previsível', () => {
+  const L = roomLayout({roomId: 3, count: 2});
+  const pos = {x: -2.9, y: 0, z: 0};
+  const a = nearestInteractable(L, pos, Math.PI / 2), b = nearestInteractable(L, pos, Math.PI / 2);
+  assert.deepEqual(a, b);
+  // Virar-se para o outro lado muda o alvo preferido para o que está à frente.
+  const ahead = nearestInteractable(L, {x: 0, y: 0, z: 0}, Math.PI / 2), behind = nearestInteractable(L, {x: 0, y: 0, z: 0}, -Math.PI / 2);
+  if (ahead && behind) assert.ok(ahead.x <= 0 && behind.x >= 0);
+});

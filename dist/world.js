@@ -275,7 +275,10 @@ export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2
     const facing = (dx * fx + dz * fz) / len;
     c.score = c.d - facing * 0.9;
   }
-  candidates.sort((a, b) => a.score - b.score);
+  // Um único alvo, de forma previsível: menor pontuação; empate desfeito pela
+  // distância e depois por uma ordem fixa de tipo e identificador.
+  const order = { station: 0, quiz: 1, door: 2, bench: 3 };
+  candidates.sort((a, b) => (a.score - b.score) || (a.d - b.d) || (order[a.type] - order[b.type]) || String(a.index ?? a.id).localeCompare(String(b.index ?? b.id)));
   return candidates[0];
 }
 

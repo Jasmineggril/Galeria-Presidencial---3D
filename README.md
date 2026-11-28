@@ -3,7 +3,7 @@
 Museu virtual educativo em 3D sobre a história republicana brasileira. O visitante percorre seis salas, de 1889 até hoje, observa bustos estilizados dos 36 presidentes, ouve narrações em forma de dramatização educativa, lê as fichas com fontes e faz quizzes em cada sala.
 
 Publicação: https://galeriapresidencial3d.vercel.app (cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build).
-Versão do pacote: 0.11.0.
+Versão do pacote: 0.12.0.
 
 ## Objetivo educativo e público
 
@@ -35,7 +35,7 @@ Identificadas no código deste repositório:
 - **Acervo**: 36 registros de presidentes individuais, incluindo interinos. Mandatos repetidos ficam na mesma ficha. Juntas, eleitos não empossados e o vice impedido de 1969 ficam na área "Transições e sucessões", fora da contagem. Corte histórico: 02/11/2026.
 - **Seis salas** ligadas por escada real (seis degraus, com colisão) até um patamar, onde se abre a porta da sala seguinte. Também há elevador acessível, retorno à sala anterior, menu de acesso direto e botão ⌂ de volta à entrada. Só a sala atual fica montada na memória.
 - **Estações**: em cada uma, busto 3D sobre pedestal, placa com nome e período e anel de destaque quando o visitante se aproxima. A ficha traz a fotografia histórica com crédito, a biografia, a fonte e o busto 3D giratório.
-- **Interação**: o objeto mais próximo e à frente (busto, porta, banco ou totem de quiz) aparece no aviso "SELECIONADO", com a instrução de como interagir. **Espaço**, **Enter** e **E** fazem o mesmo que o botão de interação, sempre uma interação por vez.
+- **Interação**: um único alvo por vez (busto, porta, banco ou totem de quiz) é escolhido pela distância e pela direção em que o visitante olha, com desempate fixo. O alvo recebe um anel de destaque, e o aviso "SELECIONADO" mostra o nome e a ação, por exemplo "Espaço / Enter — Conhecer presidente", "Espaço / Enter — Abrir porta" ou "Espaço / Enter — Iniciar quiz". Teclado (**Espaço**, **Enter**, **E**), botão de toque, controle e clique chamam a mesma função de interação da cena. Objetos fora do alcance ou em outro nível (patamar × salão) não são selecionados.
 - **Quiz**: 60 questões, 10 por sala. Cada sessão sorteia 5 questões da sala e a revisão geral sorteia 12 (2 de cada sala), sempre sem repetição e com as alternativas embaralhadas. Veja a seção [Quiz](#quiz).
 - **Totem "Quiz desta sala"** em todas as salas, perto da entrada, à direita: abre o quiz sobre a cena sem sair da página.
 - **Personagem do visitante** com personalização (nome, tom de pele, penteado e cor, roupa e cor, calçado, acessório), sem restrição por gênero e com animação de caminhada. A prévia e a sala usam a mesma montagem.
@@ -43,32 +43,42 @@ Identificadas no código deste repositório:
 - **Bancos**: o personagem senta de frente para os bustos.
 - **Narração**: 19 MP3 ElevenLabs e síntese do navegador para os outros 17 presidentes. Toca uma narração por vez, e ela para ao fechar a ficha, trocar de peça ou de sala, ou abrir o quiz.
 - **Acesso sem 3D**: busca, filtro por sala, linha do tempo, fichas, roteiros, fontes e quizzes funcionam fora da sala. Sem WebGL, o site mostra uma alternativa em texto.
-- **Progresso de convidado**: peças visitadas, aparência e resultados de quiz ficam salvos neste navegador (`localStorage`).
+- **Progresso**: peças visitadas, aparência e resultados de quiz (último, melhor e número de tentativas) ficam salvos neste navegador (`localStorage`). Cada conta conectada usa um registro separado do convidado, para que resultados de pessoas diferentes no mesmo navegador não se misturem.
+- **Selo por sala**: a lista de salas mostra "✓ quiz feito" depois de concluir o quiz da sala e "★ domínio" quando alguma tentativa chega a 80% de acertos. Concluir o quiz não é tratado como dominar o conteúdo. Não há ranking, cronômetro nem modo multijogador.
 
-### Protótipo ou dependente de configuração externa
+### Demonstrativo ou provisório
 
 - **Bustos v2** (`dist/bust-sculpt.js`): geometria procedural estilizada e **provisória**, baseada numa revisão visual grosseira das fotografias públicas. **Não têm fidelidade facial validada.** Deodoro e Floriano foram o piloto com revisão mais detalhada; os outros 34 aguardam revisão individual. Os GLB e as prévias anteriores continuam em `dist/assets/busts/` e `dist/assets/studies/`.
+- **Conceitos 2D gerados por IA**: ficam numa "Área de desenvolvimento" recolhida na ficha, identificados como conceito 2D de apoio. Não são fotografias, modelos 3D nem texturas faciais, e não aparecem na sala.
+- **Piloto do Lula** (`dist/lula-piloto.html`): personagem animado que pisca, mexe a cabeça e abre a boca conforme a amplitude do áudio. Não é reconstrução facial nem sincronização de fonemas.
+- **Área administrativa** (`dist/admin.html`): demonstrativa, ligada ao backend local.
+
+### Dependente de infraestrutura externa
+
 - **Conta e perfil**: os formulários de entrar, criar conta e recuperar senha só funcionam com um backend configurado (veja [Backend opcional](#backend-opcional)). Na publicação do Vercel não há backend: os formulários aparecem desativados, com explicação, e a visita segue como convidado.
 - **Recuperação de senha**: só é oferecida quando o servidor declara envio de e-mail (`passwordRecovery: true`). O backend local não envia e-mails.
-- **WebXR (realidade virtual)**: fichas, narração e quiz têm painéis imersivos que usam a mesma lógica de perguntas e pontuação do quiz em HTML. Requer HTTPS e equipamento compatível; **não foi validado em headset**.
-- **Piloto do Lula** (`dist/lula-piloto.html`): personagem animado que pisca, mexe a cabeça e abre a boca conforme a amplitude do áudio. Não é reconstrução facial nem sincronização de fonemas.
+- **Sincronização do progresso com a conta**: só acontece com backend configurado e sessão ativa.
+- **WebXR (realidade virtual)**: fichas, narração e quiz têm painéis imersivos que usam o mesmo objeto de perguntas e pontuação do quiz em HTML. Requer HTTPS e equipamento compatível; **não foi validado em headset**.
+- **Narrações ElevenLabs**: geradas fora do site; os MP3 ficam no repositório. A voz do navegador depende do sistema do visitante.
 
 ## Estrutura de pastas
 
 ```
 dist/                    site publicado (abrir por servidor HTTP, não por file://)
   index.html             página do museu
-  museum.js              interface: fichas, quiz, conta, personagem, controles, controle de video game
+  museum.js              interface: fichas, conta, personagem, controles, controle de video game
   museum.css, style.css  estilos (style.css é a base; museum.css, o tema e a responsividade)
   scene.js               sala 3D: estações, portas, escada, elevador, totem do quiz, avatar, câmeras, painéis XR
   world.js               planta, áreas caminháveis, colisão, caminhos, objeto selecionado (puro, testado)
   input.js               teclado, joystick e regras das teclas de interação (puro, testado)
   camera-rig.js          três modos de câmera e colisão da câmera (puro, testado)
   gamepad.js             leitura do controle de video game e navegação por foco (puro, testado)
-  quiz-bank.js           banco de 60 questões e montagem das sessões (puro, testado)
+  quiz-bank.js           banco de 60 questões, temas e montagem das sessões (puro, testado)
   model.js               regras do quiz: resposta única, avanço e pontuação (puro, testado)
+  quiz-ui.js             interface HTML do quiz: escolher, confirmar, explicação, resultado e revisão
   catalog.js             36 biografias, roteiros, fontes, salas e casos especiais
-  progress.js, account.js, forms.js   progresso, sessão e validação de formulários
+  progress.js            progresso por convidado ou conta, resultados e selos do quiz (testado)
+  account.js, forms.js   sessão e validação de formulários
   avatar.js, avatar-model.js          dados e modelo 3D do personagem
   bust-sculpt.js         bustos v2 (busts.js e catalog-busts.js mantêm os GLB anteriores)
   recorded-narrator.js, narrator.js   narração gravada e síntese do navegador
@@ -105,10 +115,26 @@ npm test
 npm run check
 ```
 
-`npm test` executa 70 testes automatizados. `npm run check` verifica a sintaxe de todos os módulos e depois executa os mesmos testes. O que eles cobrem:
+`npm test` executa 79 testes automatizados. `npm run check` verifica a sintaxe de todos os módulos e depois executa os mesmos testes. O que eles cobrem:
 
-- **Quiz** (`tests/quiz.test.js`): 10 questões por sala e 60 no total; IDs e enunciados únicos; quatro alternativas distintas; resposta, explicação e fonte em todas; o trecho de apoio de cada questão existe na ficha correspondente; o embaralhamento preserva a resposta correta; sessões de 5 sem repetição; revisão geral com 2 de cada sala; pontuação que não duplica com cliques repetidos.
-- **Interação** (`tests/interaction.test.js`): Espaço, Enter e E acionam uma única interação; a repetição automática da tecla mantida não repete a ação; as teclas são ignoradas em campos de texto; Espaço e Enter sobre botões e links ficam com o navegador; nada é capturado com o controle pausado; abrir o quiz pausa os controles e fechá-lo restaura controles e foco; o totem de quiz é alcançável em todas as salas e não é selecionado a partir das chegadas.
+- **Quiz** (`tests/quiz.test.js`):
+  - estrutura do banco: 10 questões por sala e 60 no total, IDs e enunciados únicos, quatro alternativas distintas, resposta, explicação e fonte em todas;
+  - apoio nas fichas: o trecho de cada questão existe na ficha correspondente;
+  - temas em todas as salas e temas para revisar que agrupam só os erros;
+  - sorteio: o embaralhamento preserva a resposta correta, as sessões têm 5 questões sem repetição e a revisão geral tem 2 de cada sala;
+  - respostas: a pontuação não duplica com cliques repetidos, a resposta confirmada não muda e não se avança sem responder.
+- **Interação** (`tests/interaction.test.js`):
+  - Espaço, Enter e E acionam uma única interação, e a repetição automática da tecla mantida não repete a ação;
+  - as teclas são ignoradas em campos de texto, e Espaço e Enter sobre botões e links ficam com o navegador;
+  - nada é capturado com o controle pausado;
+  - alcance: objetos fora do alcance ou em outro nível não são selecionados, e a escolha entre vários objetos próximos é única e previsível;
+  - abrir o quiz pausa os controles e fechá-lo restaura controles e foco;
+  - o totem de quiz é alcançável em todas as salas e não é selecionado a partir das chegadas.
+- **Progresso** (`tests/progress.test.js`):
+  - o resultado do convidado fica salvo e volta ao recarregar (último, melhor e tentativas);
+  - resultados inválidos não são gravados;
+  - o selo separa "concluído" de "domínio";
+  - contas diferentes no mesmo navegador não misturam resultados.
 - **Demais testes**: planta, escada, colisão e caminhos; câmeras e entrada; personagem e bustos; catálogo e fontes; narração; controle de video game; backend (cadastro, login, isolamento de progresso, CORS, gravação atômica).
 
 ## Controles
@@ -116,8 +142,8 @@ npm run check
 **Computador**
 
 - **WASD** caminham; **↑/↓** andam; **←/→** giram a câmera; arrastar com o mouse olha em volta; a roda do mouse ou **+/−** aproximam e afastam.
-- **Espaço**, **Enter** ou **E** interagem com o objeto selecionado: abrem a ficha do busto, abrem uma porta, fazem o personagem sentar ou levantar e abrem o quiz no totem.
-  - A interação só acontece com o objeto próximo indicado em "SELECIONADO". Segurar a tecla não repete a ação.
+- **Espaço**, **Enter** ou **E** interagem com o objeto em destaque: conhecer o presidente (abre a ficha), abrir uma porta, sentar ou levantar e iniciar o quiz no totem.
+  - A interação só acontece com o único objeto próximo indicado em "SELECIONADO". Segurar a tecla não repete a ação, e o mesmo Enter não aciona um botão e a sala juntos.
   - As teclas não são capturadas enquanto se digita ou enquanto uma ficha, menu, quiz ou formulário está aberto.
   - Espaço e Enter sobre um botão ou link fazem o que o navegador faz normalmente, sem acionar a sala junto.
   - O Espaço só deixa de rolar a página enquanto a visita está ativa.
@@ -127,7 +153,7 @@ npm run check
 **Celular e tablet**
 
 - O joystick virtual fica à esquerda. Arraste em qualquer outro ponto para girar a câmera; um dedo no joystick e outro na tela funcionam ao mesmo tempo. A pinça aproxima.
-- O botão grande à direita interage com o objeto selecionado e mostra a ação (por exemplo, "Abrir ficha" ou "Abrir quiz"). Ao lado fica o botão de câmera.
+- O botão grande à direita interage com o objeto selecionado e mostra a ação (por exemplo, "Conhecer presidente" ou "Iniciar quiz"). Ao lado fica o botão de câmera.
 - As setas ← → no alto levam à peça anterior ou seguinte.
 
 **Controle de video game** (Gamepad API, mapeamento padrão): o analógico esquerdo caminha e o direito gira a câmera. **A** interage, **B** volta ou fecha, **Y** troca a câmera, **X** ou Start mostram os controles. LB/RB vão à peça anterior/seguinte, LT/RT aproximam/afastam e Select alterna a tela cheia. Em fichas e menus, o direcional move o foco e A confirma.
@@ -144,25 +170,45 @@ Os controles pausam ao abrir fichas, quiz, conta, personalização e menus, e vo
 - **Celular deitado**: a galeria ocupa a altura da tela e os controles ficam compactos.
 - **TV e telas a partir de 1600 px**: a interface fica maior e o foco mais visível.
 - Botões de toque têm pelo menos 44 × 44 px e as áreas seguras de telas com recorte são respeitadas.
-- Janelas longas (fichas, quiz, fontes, conta) rolam por dentro. No quiz em celular, os botões Voltar e Próxima ficam fixos no rodapé da janela.
+- Nenhuma janela passa da largura da tela, nem em celulares de 320 px. Janelas longas (fichas, personagem, quiz, fontes, conta) rolam por dentro. No quiz em celular, os botões Voltar e Próxima ficam fixos no rodapé da janela.
 - A câmera e a renderização se ajustam quando a área 3D muda de tamanho: redimensionamento, rotação do aparelho ou teclado virtual.
 - O texto de abertura fica sobre um painel próprio, legível sobre qualquer parte da cena.
 
 ## Quiz
 
-- **Banco**: 60 questões em `dist/quiz-bank.js`, 10 por sala. As 18 questões anteriores foram mantidas e ganharam uma quarta alternativa.
-- **Campos de cada questão**: ID único (`r1-01` … `r6-10`), sala e período, enunciado, quatro alternativas, uma resposta correta, explicação educativa e fonte.
-- **Fonte**: cada questão aponta para a ficha de um presidente (`panel`) e leva a fonte oficial dessa ficha (Biblioteca da Presidência da República ou Arquivo Nacional). O campo `evidence` guarda o trecho da ficha que sustenta a resposta, e um teste confere que esse trecho existe. Não entraram questões sem apoio nas fichas.
-- **Sessões**: cada quiz de sala sorteia 5 das 10 questões. A revisão geral sorteia 12, 2 de cada sala. Não há repetição e as alternativas são embaralhadas, preservando a resposta correta.
-- **Durante o quiz**: aparecem a sala e o período, a questão atual (por exemplo, "Questão 2 de 5"), a barra de progresso e os acertos até o momento. Depois de cada resposta vêm a correta, a explicação e o link da fonte.
-- **Resposta única**: cada questão aceita uma resposta só, e cliques repetidos não somam pontos.
-- **Resultado**: placar e revisão de todas as questões, com explicações e fontes. "Tentar novamente" sorteia outra sessão.
-- **Onde abrir**: no totem da sala (aproximar e usar clique, toque, Espaço ou Enter), no botão "Quiz desta sala" abaixo da galeria e em "Revisão geral" no acervo em texto.
-- **Ao abrir**: a narração para e a movimentação pausa. A tecla usada para abrir não responde à primeira pergunta.
-- **Ao fechar**: os controles e o foco voltam à sala.
+**Banco** (`dist/quiz-bank.js`): 60 questões, 10 por sala.
+
+| Sala | Período | Questões |
+| :--- | :--- | :---: |
+| 1 · República da Espada | 1889–1894 | 10 |
+| 2 · República Oligárquica | 1894–1930 | 10 |
+| 3 · Era Vargas e transição | 1930–1946 | 10 |
+| 4 · República de 1946 | 1946–1964 | 10 |
+| 5 · Ditadura militar | 1964–1985 | 10 |
+| 6 · Nova República | 1985–atualidade | 10 |
+
+- **Campos de cada questão**: ID único (`r1-01` … `r6-10`), sala e período, tema, enunciado, quatro alternativas, uma resposta correta, explicação educativa e fonte.
+- **Temas**: presidentes e mandatos (11), acontecimentos históricos (10), instituições e transformações políticas (17), contexto social e econômico (10), transições e sucessões (12). Cada sala tem pelo menos três temas.
+- **Fonte**: cada questão aponta para a ficha de um presidente (`panel`) e leva a fonte oficial dessa ficha (Biblioteca da Presidência da República ou Arquivo Nacional). O campo `evidence` guarda o trecho da ficha que sustenta a resposta, e um teste confere que esse trecho existe. Não entraram questões sem apoio nas fichas, por isso não há pendências de fonte. As 18 questões anteriores foram mantidas e ganharam uma quarta alternativa.
+- **Partidas**: o quiz da sala sorteia 5 das 10 questões; a revisão geral sorteia 12, 2 de cada sala. Não há repetição, as alternativas são embaralhadas preservando a resposta correta, e cada nova tentativa faz outro sorteio. Não há cronômetro.
+- **Cada pergunta**: "Pergunta X de Y", tema e acertos até o momento.
+  1. Escolher uma alternativa (estado "Selecionada").
+  2. Confirmar a resposta.
+  3. Ver os estados "Correta" e "Sua resposta", a explicação, a fonte e o link "Ver a ficha de…". Abrir a ficha não perde a partida: ao fechá-la, o quiz volta à mesma pergunta.
+  4. Avançar, o que só é possível depois de confirmar.
+- **Regras**: a resposta confirmada não muda, cliques repetidos não somam pontos e não se avança sem responder.
+- **Resultado**:
+  - acertos e selo da sala ("quiz concluído" ou "domínio do conteúdo", a partir de 80%);
+  - temas para revisar, com links para as fichas relacionadas;
+  - revisão de todas as perguntas, com explicações e fontes;
+  - os botões **Tentar novamente**, **Revisar conteúdo** (leva ao acervo filtrado pela sala) e **Continuar visita**.
+- **Onde abrir**: no totem da sala (aproximar e usar clique, toque, Espaço ou Enter), no botão "Quiz desta sala" abaixo da galeria e em "Revisão geral" no acervo em texto. Funciona também sem WebGL.
+- **Ao abrir**: a narração para e a movimentação pausa. A tecla usada para abrir não escolhe nem responde a primeira pergunta.
+- **Ao fechar**: os controles e o foco voltam à sala, sem teclas presas.
 - **Onde o resultado fica salvo**:
   - **Convidado**: só neste dispositivo, com aviso na tela.
   - **Com conta**: no perfil, apenas com backend configurado e sessão ativa (pela sincronização de progresso existente).
+- **WebXR**: o quiz em RV usa o mesmo objeto de perguntas e pontuação; lá, tocar numa alternativa já confirma a resposta.
 
 ## Backend opcional
 

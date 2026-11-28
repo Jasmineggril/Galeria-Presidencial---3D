@@ -5,6 +5,7 @@
  * `evidence` é um trecho da narração dessa ficha em catalog.js, que já se
  * apoia na biografia oficial indicada em `source`; os testes conferem que
  * o trecho existe. Questões sem apoio nas fichas não entram no banco.
+ * Cada questão tem um tema (TOPICS) para distribuir o banco e orientar a revisão.
  *
  * Nas questões, a alternativa correta é escrita primeiro (índice 0). A ordem
  * é sempre embaralhada ao montar uma sessão, preservando a resposta certa.
@@ -269,6 +270,77 @@ const raw = {
  ]
 };
 
+/** Temas das questões, para distribuir o banco e indicar o que revisar. */
+export const TOPICS = {
+ presidentes: 'Presidentes e mandatos',
+ acontecimentos: 'Acontecimentos históricos',
+ instituicoes: 'Instituições e transformações políticas',
+ sociedade: 'Contexto social e econômico',
+ transicoes: 'Transições e sucessões'
+};
+const topicOf = {
+ 'r1-01': 'presidentes',
+ 'r1-02': 'transicoes',
+ 'r1-03': 'instituicoes',
+ 'r1-04': 'instituicoes',
+ 'r1-05': 'acontecimentos',
+ 'r1-06': 'instituicoes',
+ 'r1-07': 'transicoes',
+ 'r1-08': 'acontecimentos',
+ 'r1-09': 'transicoes',
+ 'r1-10': 'presidentes',
+ 'r2-01': 'presidentes',
+ 'r2-02': 'instituicoes',
+ 'r2-03': 'transicoes',
+ 'r2-04': 'acontecimentos',
+ 'r2-05': 'sociedade',
+ 'r2-06': 'sociedade',
+ 'r2-07': 'sociedade',
+ 'r2-08': 'acontecimentos',
+ 'r2-09': 'acontecimentos',
+ 'r2-10': 'acontecimentos',
+ 'r3-01': 'instituicoes',
+ 'r3-02': 'presidentes',
+ 'r3-03': 'transicoes',
+ 'r3-04': 'instituicoes',
+ 'r3-05': 'presidentes',
+ 'r3-06': 'sociedade',
+ 'r3-07': 'transicoes',
+ 'r3-08': 'instituicoes',
+ 'r3-09': 'transicoes',
+ 'r3-10': 'instituicoes',
+ 'r4-01': 'acontecimentos',
+ 'r4-02': 'transicoes',
+ 'r4-03': 'transicoes',
+ 'r4-04': 'instituicoes',
+ 'r4-05': 'presidentes',
+ 'r4-06': 'presidentes',
+ 'r4-07': 'sociedade',
+ 'r4-08': 'presidentes',
+ 'r4-09': 'instituicoes',
+ 'r4-10': 'sociedade',
+ 'r5-01': 'instituicoes',
+ 'r5-02': 'presidentes',
+ 'r5-03': 'sociedade',
+ 'r5-04': 'presidentes',
+ 'r5-05': 'instituicoes',
+ 'r5-06': 'transicoes',
+ 'r5-07': 'sociedade',
+ 'r5-08': 'instituicoes',
+ 'r5-09': 'instituicoes',
+ 'r5-10': 'sociedade',
+ 'r6-01': 'instituicoes',
+ 'r6-02': 'acontecimentos',
+ 'r6-03': 'presidentes',
+ 'r6-04': 'transicoes',
+ 'r6-05': 'acontecimentos',
+ 'r6-06': 'instituicoes',
+ 'r6-07': 'acontecimentos',
+ 'r6-08': 'instituicoes',
+ 'r6-09': 'transicoes',
+ 'r6-10': 'sociedade'
+};
+
 const byId = id => CATALOG.find(p => p.id === id);
 
 /** Banco completo, por sala. A alternativa correta está no índice 0 (antes de embaralhar). */
@@ -277,7 +349,7 @@ export const QUESTION_BANK = Object.fromEntries(Object.entries(raw).map(([roomId
  return [roomId, list.map(([id, panel, question, options, explanation, evidence]) => {
   const p = byId(panel);
   return {
-   id, room: Number(roomId), period: room ? room.title + ' · ' + room.years : '',
+   id, room: Number(roomId), period: room ? room.title + ' · ' + room.years : '', topic: topicOf[id], topicLabel: TOPICS[topicOf[id]],
    question, options, answer: 0, explanation, panel, evidence,
    source: p?.source || null, sourceName: p?.sourceName || null
   };
@@ -305,4 +377,16 @@ export function roomSession(roomId, rng = Math.random, size = ROOM_SESSION_SIZE)
 /** Revisão geral: 2 questões de cada sala (12), na ordem das salas. */
 export function generalSession(rng = Math.random, perRoom = GENERAL_PER_ROOM) {
  return ROOMS.flatMap(r => sample(QUESTION_BANK[r.id] || [], perRoom, rng)).map(q => shuffleOptions(q, rng));
+}
+
+/** Temas a revisar: agrupa as questões erradas por tema e pela ficha relacionada. */
+export function reviewTopics(questions, answers) {
+ const groups = new Map();
+ questions.forEach((q, i) => {
+  if (answers[i] === q.answer) return;
+  const g = groups.get(q.topic) || { topic: q.topic, label: TOPICS[q.topic] || q.topic, panels: [] };
+  if (!g.panels.includes(q.panel)) g.panels.push(q.panel);
+  groups.set(q.topic, g);
+ });
+ return [...groups.values()];
 }

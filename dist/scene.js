@@ -417,7 +417,7 @@ function sitOn(bench) {
   if (!bench) return false;
   state.seated = bench; state.path = null; state.vel = {x: 0, z: 0};
   avatar?.setPose('sit'); state.nearKey = '';
-  callbacks.prompt?.({text: 'Sentado no banco · ande ou pressione E para levantar', action: 'Levantar'});
+  callbacks.prompt?.({text: 'Sentado no banco · ande para levantar', action: 'Levantar'});
   return true;
 }
 function standUp() {
@@ -426,10 +426,10 @@ function standUp() {
   return true;
 }
 function promptFor(near) {
-  if (state.seated) return {text: 'Sentado no banco · ande ou pressione E para levantar', action: 'Levantar'};
-  if (near.type === 'bench') return {text: 'Sentar no banco', action: 'Sentar'};
-  if (near.type === 'station') { const p = members[near.index]; return {text: 'Ouvir e ler · ' + p.name, action: 'Abrir ficha'}; }
-  if (near.type === 'quiz') return {text: 'Quiz desta sala · ' + (roomInfo?.name || '') + ' · ' + (roomInfo?.years || ''), action: 'Abrir quiz'};
+  if (state.seated) return {text: 'Sentado no banco · ande para levantar', action: 'Levantar'};
+  if (near.type === 'bench') return {text: 'Banco', action: 'Sentar'};
+  if (near.type === 'station') { const p = members[near.index]; return {text: p.name + ' · ' + p.years, action: 'Conhecer presidente'}; }
+  if (near.type === 'quiz') return {text: 'Quiz desta sala · ' + (roomInfo?.name || '') + ' · ' + (roomInfo?.years || ''), action: 'Iniciar quiz'};
   const door = layout.doors.find(d => d.id === near.id);
   const open = state.open.has(door.id);
   return {

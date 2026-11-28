@@ -91,3 +91,32 @@ test('pontuação não duplica com cliques repetidos e reinício zera o placar',
   assert.equal(quiz.score, 0);
   assert.equal(quiz.index, 0);
 });
+
+test('questões distribuídas por temas em todas as salas', async () => {
+  const {TOPICS} = await import('../dist/quiz-bank.js');
+  for (const q of ALL_QUESTIONS) assert.ok(TOPICS[q.topic], q.id + ': tema inválido');
+  for (const r of ROOMS) assert.ok(new Set(QUESTION_BANK[r.id].map(q => q.topic)).size >= 3, 'sala ' + r.id);
+  assert.equal(new Set(ALL_QUESTIONS.map(q => q.topic)).size, Object.keys(TOPICS).length, 'todos os temas aparecem');
+});
+
+test('temas para revisar agrupam só as questões erradas, com a ficha relacionada', async () => {
+  const {reviewTopics} = await import('../dist/quiz-bank.js');
+  const qs = roomSession(4, seeded(11));
+  const allRight = qs.map(q => q.answer);
+  assert.deepEqual(reviewTopics(qs, allRight), []);
+  const wrong = qs.map((q, i) => i < 2 ? (q.answer + 1) % 4 : q.answer);
+  const groups = reviewTopics(qs, wrong);
+  const panels = groups.flatMap(g => g.panels);
+  assert.ok(panels.includes(qs[0].panel) && panels.includes(qs[1].panel));
+  assert.ok(groups.every(g => g.label));
+});
+
+test('resposta confirmada não muda e não se avança sem responder', () => {
+  const qs = roomSession(6, seeded(5)), quiz = createQuiz(qs);
+  assert.equal(quiz.next(), false);
+  const wrong = (qs[0].answer + 1) % 4;
+  assert.equal(quiz.answer(wrong), true);
+  assert.equal(quiz.answer(qs[0].answer), false, 'não troca para a certa depois de confirmar');
+  assert.equal(quiz.answers[0], wrong);
+  assert.equal(quiz.score, 0);
+});

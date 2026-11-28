@@ -6,6 +6,20 @@
 import {backendConfig, loadSession} from './account.js';
 
 export const PROGRESS_STORAGE_KEY = 'gp.visitor.progress.v1';
+/** Aproveitamento que caracteriza domínio do conteúdo (diferente de só concluir). */
+export const MASTERY_RATIO = 0.8;
+
+/**
+ * Chave de armazenamento: o convidado usa a chave base; cada conta conectada,
+ * com backend configurado, usa a sua. Assim resultados de pessoas diferentes
+ * no mesmo navegador não se misturam.
+ */
+export function progressKey(session = safeSession(), configured = safeConfigured()) {
+  const id = configured && session?.user ? (session.user.id || session.user.email) : null;
+  return id ? PROGRESS_STORAGE_KEY + ':' + String(id).toLowerCase() : PROGRESS_STORAGE_KEY;
+}
+function safeSession() { try { return loadSession(); } catch { return null; } }
+function safeConfigured() { try { return backendConfig().configured; } catch { return false; } }
 
 export function defaultProgress() {
   return { visited: [], favorites: [], quizResults: {}, updatedAt: null };
@@ -13,7 +27,7 @@ export function defaultProgress() {
 
 export function loadProgress() {
   try {
-    const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+    const raw = localStorage.getItem(progressKey());
     if (!raw) return defaultProgress();
     const parsed = JSON.parse(raw);
     return { ...defaultProgress(), ...parsed };
@@ -26,7 +40,7 @@ export function saveProgress(progress) {
   const normalized = { ...defaultProgress(), ...(progress || {}) };
   normalized.updatedAt = new Date().toISOString();
   try {
-    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(normalized));
+    localStorage.setItem(progressKey(), JSON.stringify(normalized));
   } catch (error) {
     // Storage unavailable; keep in memory only.
   }
@@ -48,14 +62,25 @@ export function toggleFavorite(id) {
   return saveProgress(p);
 }
 
+/** Registra uma tentativa concluída. Guarda a última, a melhor e o número de tentativas. */
 export function saveQuizResult(scope, score, total) {
+  if (!Number.isInteger(score) || !Number.isInteger(total) || total <= 0 || score < 0 || score > total) return loadProgress();
   const p = loadProgress();
-  p.quizResults[scope] = { score, total, at: new Date().toISOString() };
+  const prev = p.quizResults[scope] || {};
+  const best = Math.max(score / total, Number.isFinite(prev.best) ? prev.best : 0);
+  p.quizResults[scope] = { score, total, at: new Date().toISOString(), best, attempts: (prev.attempts || 0) + 1 };
   return saveProgress(p);
 }
 
+/** Selo de uma sala: concluído (fez o quiz) e domínio (aproveitamento ≥ 80% em alguma tentativa). */
+export function quizBadge(result) {
+  if (!result || !result.total) return { completed: false, mastered: false };
+  const best = Number.isFinite(result.best) ? result.best : result.score / result.total;
+  return { completed: true, mastered: best >= MASTERY_RATIO };
+}
+
 export function clearProgress() {
-  try { localStorage.removeItem(PROGRESS_STORAGE_KEY); } catch (error) {}
+  try { localStorage.removeItem(progressKey()); } catch (error) {}
   return defaultProgress();
 }
 
