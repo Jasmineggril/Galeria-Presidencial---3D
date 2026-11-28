@@ -215,6 +215,7 @@ A área administrativa demonstrativa fica em `dist/admin.html`. Nenhum segredo f
   - Abrir a revisão geral: são 12 questões.
   - Nenhum erro no console e nenhuma rolagem horizontal.
 - **Celular em pé (iPhone 13), deitado e tablet (iPad)**: caminhar com o joystick por toque até o totem, abrir o quiz pelo botão de interação, responder, ver o resultado, fechar e voltar a caminhar. Nenhuma rolagem horizontal em nenhum dos três.
+- **Sem WebGL** (Chromium com WebGL desativado, 390 px de largura): a página mostra o aviso e o acervo em texto com as 36 fichas, a ficha abre normalmente e o quiz da sala funciona, com 5 questões e 4 alternativas. Ao fechar o quiz, o foco volta ao botão que o abriu.
 
 ## Limitações atuais
 
