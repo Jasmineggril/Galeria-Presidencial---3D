@@ -11,9 +11,13 @@ import {buildAvatar} from './avatar-model.js';
 import {createSculptedBust, prepareBusts, retainBusts, REVIEWED_BUSTS} from './bust-sculpt.js';
 import {registerBustReferenceComponent} from './bustos-referencias/bustos.js';
 import {registerBustComponent} from './busts.js';
+import {periodByRoom, currencyById, transitionText} from './history-data.js';
 
 const INK = '#193f36', PAPER = '#f3eee0', BRASS = '#b08d57', STONE = '#e6dcc6';
 const ROOM_NAMES = ['República da Espada', 'República Oligárquica', 'Era Vargas e transição', 'República de 1946', 'Ditadura militar', 'Nova República'];
+const ROOM_YEARS = ['1889–1894', '1894–1930', '1930–1946', '1946–1964', '1964–1985', '1985–atualidade'];
+/** Identificação textual de uma sala: número, numeral romano, nome e período (não depende só de cor). */
+const roomTag = id => 'SALA ' + String(id).padStart(2, '0') + ' · ' + (periodByRoom(id)?.numeral || '');
 // Identidade de cada era sobre a mesma base (verde, pedra creme, latão).
 export const ERA_STYLES = {
   1: {wall: '#e9e1cf', panel: '#1f4a3c', accent: '#b08d57', floorA: '#e4d9c2', floorB: '#cdbf9f', motif: 'pilasters', light: '#ffe8c2', sky: 1.0, banner: 'Proclamação e consolidação'},
@@ -32,7 +36,7 @@ const state = {
   pos: {x: 0, y: 0, z: 4}, visY: 0, vel: {x: 0, z: 0}, heading: 0, yaw: 0,
   pitch: {...DEFAULT_PITCH}, zoom: {...DEFAULT_ZOOM}, mode: 'third',
   open: new Set(), path: null, seated: null, enabled: false, near: null, nearKey: '', zone: 'hall',
-  cam: null, doorLeaves: new Map(), stationRings: [], quizRing: null, lastInteract: 0, lights: [], lastProbe: 0, lastLight: 0, selectedBust: null, prepared: false
+  cam: null, doorLeaves: new Map(), stationRings: [], quizRing: null, canteenRing: null, heldIcon: null, heldMesh: null, lastInteract: 0, lights: [], lastProbe: 0, lastLight: 0, selectedBust: null, prepared: false
 };
 const $ = id => document.getElementById(id);
 const deg = d => d * Math.PI / 180;
@@ -174,6 +178,10 @@ function buildRoom() {
   for (const b of L.benches) { const seatEl = box(exhibition, [b.x, 0.45, b.z], [b.width, 0.1, b.depth], '#6e5338', {rough: 0.6, attrs: {class: 'gp-interactive'}}); onSelect(seatEl, () => clickBench(b)); for (const off of [-0.8, 0.8]) box(exhibition, [b.x, 0.2, b.z + off], [b.width - 0.1, 0.4, 0.12], '#2f3d36'); }
   // Totem do quiz da sala.
   buildQuizStation(L.quiz, style, glow);
+  // Cantina da época.
+  buildCanteen(L.canteen, style);
+  // Passagens com identidade de cada era.
+  buildPassageSigns(L, style, signs);
   // Portas.
   for (const d of L.doors) buildDoor(d, style, signs);
   // Totem de orientação com o mapa do percurso, ao lado da entrada.
@@ -246,6 +254,67 @@ function buildQuizStation(q, style, glow) {
     el.addEventListener('mouseleave', () => { document.body.style.cursor = ''; if (state.near?.type !== 'quiz') ring.setAttribute('visible', false); });
   }
 }
+/** Balcão da cantina, com placa da data de referência e da moeda. */
+function buildCanteen(c, style) {
+  if (!c) return;
+  const period = periodByRoom(layout.roomId), cur = currencyById(period?.currency);
+  const g = entity('a-entity', {id: 'canteen-station', position: `${c.x} 0 ${c.z}`}, exhibition);
+  box(g, [0, 0.5, 0], [c.width, 1.0, c.depth], style.panel, {rough: 0.6});
+  box(g, [0, 1.03, 0], [c.width + 0.08, 0.06, c.depth + 0.08], style.accent, {metal: 0.6, rough: 0.35});
+  box(g, [0.02, 0.5, 0], [c.width - 0.04, 0.85, c.depth - 0.12], STONE, {rough: 0.85});
+  // Xícaras e pratinhos sobre o balcão (formas simples, sem marcas).
+  for (const [dz, col] of [[-0.55, '#efe4cc'], [-0.2, '#efe4cc'], [0.3, '#c98f3d'], [0.6, '#a8323a']]) entity('a-cylinder', {position: `0.05 1.11 ${dz}`, radius: 0.07, height: 0.1, material: `color: ${col}; roughness: .6`}, g);
+  const front = textTexture([
+    {text: 'CANTINA DA ÉPOCA', size: 40, bold: true, color: '#d7c493', gap: 8},
+    {text: period ? period.refLabel : '', size: 64, serif: true, color: '#f3eee0', gap: 10},
+    {text: cur ? cur.name + ' · ' + cur.symbol : '', size: 34, color: '#d7c493'}
+  ], {w: 1000, h: 330, pad: 36, bg: INK, border: style.accent, align: 'center'});
+  const sign = plane(g, {position: `${c.width / 2 + 0.012} 0.6 0`, rotation: '0 90 0', width: 1.5, height: 0.5, src: front, material: 'shader: flat; side: front', class: 'gp-interactive'});
+  const board = textTexture([{text: 'Cardápio de ' + (period ? period.refLabel : ''), size: 46, serif: true, color: '#f3eee0', gap: 10}, {text: 'Bebidas e doces documentados no período', size: 30, color: '#d7c493', gap: 8}, {text: 'Espaço / Enter · toque para ver', size: 28, color: '#d7c493'}], {w: 1000, h: 300, pad: 36, bg: INK, align: 'center'});
+  const top = plane(exhibition, {position: `${-layout.halfWidth + 0.03} 2.15 ${c.z}`, rotation: '0 90 0', width: 2.1, height: 0.63, src: board, material: 'shader: flat; side: front', class: 'gp-interactive'});
+  entity('a-light', {type: 'point', color: period?.light || style.light, intensity: 0.5, distance: 4, position: `${c.x + 0.6} 2.6 ${c.z}`}, exhibition);
+  const ring = entity('a-ring', {position: `${c.x + c.width / 2 + 0.7} .02 ${c.z}`, rotation: '-90 0 0', 'radius-inner': 0.7, 'radius-outer': 0.78, material: `shader: flat; color: ${style.accent}; side: double`, visible: false}, exhibition);
+  state.canteenRing = ring;
+  for (const el of [sign, top]) {
+    onSelect(el, () => clickCanteen(c));
+    el.addEventListener('mouseenter', () => { document.body.style.cursor = 'pointer'; ring.setAttribute('visible', true); });
+    el.addEventListener('mouseleave', () => { document.body.style.cursor = ''; if (state.near?.type !== 'canteen') ring.setAttribute('visible', false); });
+  }
+}
+function clickCanteen(c) {
+  if (!state.enabled) return;
+  const dx = Math.max(0, Math.abs(state.pos.x - c.x) - c.width / 2), dz = Math.max(0, Math.abs(state.pos.z - c.z) - c.depth / 2);
+  if (Math.hypot(dx, dz) < 2.4 && Math.abs(state.pos.y) < 0.5) { openCanteen(); return; }
+  if (state.mode === 'iso') { walkTo({x: c.x + c.width / 2 + 0.7, z: c.z}, openCanteen); return; }
+  callbacks.notice?.('Aproxime-se do balcão para ver o cardápio da época.');
+}
+function openCanteen() { state.path = null; state.vel = {x: 0, z: 0}; callbacks.canteen?.(); }
+
+/** Placas das passagens: destino (número, numeral, nome, período), setas de ida e
+ * volta, texto da transição histórica e luz guiando o percurso. O elevador tem a
+ * mesma identificação e o mesmo texto que a escada. */
+function buildPassageSigns(L, style, signs) {
+  const id = L.roomId, next = id + 1, prev = id - 1;
+  const panel = (from, to, w = 2.2) => textTexture([
+    {text: (to > from ? '↓ ' : '↑ ') + roomTag(to) + ' · ' + ROOM_NAMES[to - 1].toUpperCase(), size: 34, bold: true, color: '#d7c493', gap: 10},
+    {text: 'Você está saindo de ' + ROOM_NAMES[from - 1] + ' e ' + (to > from ? 'entrando em ' : 'voltando a ') + ROOM_NAMES[to - 1] + ' (' + ROOM_YEARS[to - 1] + ').', size: 34, serif: true, color: '#f3eee0', gap: 12, lineHeight: 44},
+    {text: transitionText(from, to), size: 28, color: '#e6dcc3', lineHeight: 37}
+  ], {w: 1200, h: 620, pad: 44, bg: INK, border: periodByRoom(to)?.light || style.accent});
+  if (!L.last) {
+    // Ao lado do elevador, no fundo do salão (mesma informação da escada).
+    plane(signs, {position: `6.45 1.75 ${L.zEnd + 0.02}`, width: 2.3, height: 1.19, src: panel(id, next), material: 'shader: flat; side: front'});
+    // No patamar, na parede lateral, antes da porta da sala seguinte.
+    plane(signs, {position: `${L.landing.x0 + 0.01} ${-LEVEL_DROP + 1.55} ${(L.landingZ0 + L.landingZ1) / 2}`, rotation: '0 90 0', width: 2.3, height: 1.19, src: panel(id, next), material: 'shader: flat; side: front'});
+    // Luz na cor da era de destino, guiando para a escada.
+    entity('a-light', {type: 'point', color: periodByRoom(next)?.light || style.light, intensity: 0.7, distance: 6, position: `${(L.stair.x0 + L.stair.x1) / 2} 2.3 ${L.zEnd + 1}`}, exhibition);
+    entity('a-light', {type: 'point', color: periodByRoom(next)?.light || style.light, intensity: 0.6, distance: 5, position: `${(L.stair.x0 + L.stair.x1) / 2} ${-LEVEL_DROP + 2.2} ${L.landingZ0 + 0.8}`}, exhibition);
+  }
+  if (!L.first) {
+    // Junto à entrada: de onde o visitante veio e como voltar (escada ↑ ou elevador).
+    plane(signs, {position: `2.3 1.75 ${L.entryZ - 0.02}`, rotation: '0 180 0', width: 2.0, height: 1.03, src: panel(id, prev, 2.0), material: 'shader: flat; side: front'});
+  }
+}
+
 function clickQuiz(q) {
   if (!state.enabled) return;
   const d = Math.hypot(state.pos.x - q.x, state.pos.z - q.z) - QUIZ_RADIUS;
@@ -264,11 +333,11 @@ function buildDoor(d, style, signs) {
   box(g, [w / 2 + 0.06, DOOR_HEIGHT / 2, 0.06], [0.12, DOOR_HEIGHT, 0.14], frame, {metal: 0.6, rough: 0.35});
   box(g, [0, DOOR_HEIGHT + 0.06, 0.06], [w + 0.24, 0.12, 0.14], frame, {metal: 0.6, rough: 0.35});
   const labels = {
-    stairs: ['ESCADA ↓', 'Descida para a Sala ' + String(layout.roomId + 1).padStart(2, '0')],
-    down: ['SALA ' + String(layout.roomId + 1).padStart(2, '0') + ' →', ROOM_NAMES[layout.roomId] || ''],
-    elevator: ['ELEVADOR ACESSÍVEL', 'Direto para a Sala ' + String(layout.roomId + 1).padStart(2, '0')],
-    'elevator-up': ['ELEVADOR ACESSÍVEL', 'Subir para a Sala ' + String(layout.roomId - 1).padStart(2, '0')],
-    up: ['↑ SUBIR', 'Escada para a Sala ' + String(layout.roomId - 1).padStart(2, '0')],
+    stairs: ['↓ ESCADA · ' + roomTag(layout.roomId + 1), (ROOM_NAMES[layout.roomId] || '') + ' · ' + (ROOM_YEARS[layout.roomId] || '')],
+    down: [roomTag(layout.roomId + 1) + ' →', (ROOM_NAMES[layout.roomId] || '') + ' · ' + (ROOM_YEARS[layout.roomId] || '')],
+    elevator: ['ELEVADOR ACESSÍVEL ↓ ' + roomTag(layout.roomId + 1), (ROOM_NAMES[layout.roomId] || '') + ' · ' + (ROOM_YEARS[layout.roomId] || '')],
+    'elevator-up': ['ELEVADOR ACESSÍVEL ↑ ' + roomTag(layout.roomId - 1), (ROOM_NAMES[layout.roomId - 2] || '') + ' · ' + (ROOM_YEARS[layout.roomId - 2] || '')],
+    up: ['↑ SUBIR · ' + roomTag(layout.roomId - 1), (ROOM_NAMES[layout.roomId - 2] || '') + ' · ' + (ROOM_YEARS[layout.roomId - 2] || '')],
     lobby: ['ENTRADA DO MUSEU', 'Voltar ao início'],
     finish: ['FIM DO PERCURSO', 'Voltar à entrada do museu']
   }[d.kind];
@@ -326,6 +395,7 @@ function buildVisitor() {
   if (avatar) { visitorEl.removeObject3D('mesh'); avatar.dispose(); }
   avatar = buildAvatar(THREE, avatarData || {});
   visitorEl.setObject3D('mesh', avatar.group);
+  state.heldMesh = null; attachHeld();
   if (!nameTag) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 128;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
@@ -399,9 +469,11 @@ function tickVisitor(t, dt) {
     if (key !== state.nearKey) {
       if (state.near?.type === 'station') state.stationRings[state.near.index]?.setAttribute('visible', false);
       if (state.near?.type === 'quiz') state.quizRing?.setAttribute('visible', false);
+      if (state.near?.type === 'canteen') state.canteenRing?.setAttribute('visible', false);
       state.near = near; state.nearKey = key;
       if (near?.type === 'station') state.stationRings[near.index]?.setAttribute('visible', true);
       if (near?.type === 'quiz') state.quizRing?.setAttribute('visible', true);
+      if (near?.type === 'canteen') state.canteenRing?.setAttribute('visible', true);
       callbacks.prompt?.(near ? promptFor(near) : null);
     }
     const zone = zoneAt(layout, state.pos);
@@ -430,6 +502,7 @@ function promptFor(near) {
   if (near.type === 'bench') return {text: 'Banco', action: 'Sentar'};
   if (near.type === 'station') { const p = members[near.index]; return {text: p.name + ' · ' + p.years, action: 'Conhecer presidente'}; }
   if (near.type === 'quiz') return {text: 'Quiz desta sala · ' + (roomInfo?.name || '') + ' · ' + (roomInfo?.years || ''), action: 'Iniciar quiz'};
+  if (near.type === 'canteen') { const p = periodByRoom(layout.roomId), c = currencyById(p?.currency); return {text: 'Cantina da época · ' + (p?.refLabel || '') + ' · ' + (c ? c.name + ' (' + c.symbol + ')' : ''), action: 'Ver cardápio da época'}; }
   const door = layout.doors.find(d => d.id === near.id);
   const open = state.open.has(door.id);
   return {
@@ -499,9 +572,10 @@ export function interact() {
   if (state.seated) { standUp(); return true; }
   const near = state.near;
   if (near?.type === 'bench') return sitOn(layout.benches[near.index]);
-  if (!near) { callbacks.notice?.('Aproxime-se de um busto, de uma porta ou do totem do quiz para interagir.'); return false; }
+  if (!near) { callbacks.notice?.('Aproxime-se de um busto, de uma porta, do totem do quiz ou da cantina para interagir.'); return false; }
   if (near.type === 'station') { const p = members[near.index]; state.selectedBust = p.id; callbacks.detail(p.id); return true; }
   if (near.type === 'quiz') { openQuiz(); return true; }
+  if (near.type === 'canteen') { openCanteen(); return true; }
   activateDoor(layout.doors.find(d => d.id === near.id)); return true;
 }
 
@@ -624,7 +698,7 @@ function placeVisitor(spawn) {
   standUp();
   const p = safePosition(layout, {x: spawn.x, z: spawn.z}, state.open);
   state.pos = {x: p.x, y: p.y, z: p.z}; state.visY = p.y; state.vel = {x: 0, z: 0}; state.path = null;
-  state.heading = deg(spawn.yaw); state.yaw = deg(spawn.yaw); state.cam = null; state.near = null; state.nearKey = ''; state.zone = zoneAt(layout, state.pos);
+  state.heading = deg(spawn.yaw); state.yaw = deg(spawn.yaw); state.cam = null; state.near = null; state.nearKey = ''; callbacks?.prompt?.(null); state.zone = zoneAt(layout, state.pos);
   input.clear();
 }
 
@@ -661,7 +735,21 @@ export function lookBy(dx, dy, dt) {
   state.pitch[state.mode] = clampPitch(state.mode, state.pitch[state.mode] + dy * 1.6 * dt);
 }
 export function zoomCamera(delta) { zoomBy(delta); }
-export function getVisitorState() { return {pos: {...state.pos}, heading: state.heading, yaw: state.yaw, mode: state.mode, open: [...state.open], zone: state.zone, seated: state.seated ? state.seated.index : null, near: state.near ? {...state.near} : null, room: layout?.roomId, path: state.path ? state.path.length : 0}; }
+export function getVisitorState() { return {pos: {...state.pos}, heading: state.heading, yaw: state.yaw, mode: state.mode, open: [...state.open], zone: state.zone, seated: state.seated ? state.seated.index : null, near: state.near ? {...state.near} : null, held: state.heldIcon, room: layout?.roomId, path: state.path ? state.path.length : 0}; }
+const HELD_COLORS = {cup: '#efe4cc', glass: '#c98f3d', bottle: '#8e5b2e', bowl: '#4b1f45', sweet: '#d9b86c', block: '#a8323a', icecream: '#f2c9c0', pudding: '#e8c27a'};
+function attachHeld() {
+  if (!avatar) return;
+  const T = window.AFRAME.THREE;
+  if (state.heldMesh) { avatar.group.remove(state.heldMesh); state.heldMesh.geometry.dispose(); state.heldMesh.material.dispose(); state.heldMesh = null; }
+  if (!state.heldIcon) return;
+  const tall = ['glass', 'bottle', 'cup'].includes(state.heldIcon);
+  const geo = tall ? new T.CylinderGeometry(0.045, 0.04, state.heldIcon === 'bottle' ? 0.2 : 0.11, 14) : new T.CylinderGeometry(0.07, 0.06, 0.05, 14);
+  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({color: HELD_COLORS[state.heldIcon] || '#efe4cc', roughness: 0.6}));
+  mesh.position.set(0.3, 0.98, -0.2); mesh.name = 'held-item';
+  avatar.group.add(mesh); state.heldMesh = mesh;
+}
+/** Item comprado que o personagem segura (ícone do produto) ou nada. */
+export function setHeldItem(iconKind) { state.heldIcon = iconKind || null; attachHeld(); }
 export function applyVisitorAvatar(data) { avatarData = data; if (scene?.hasLoaded && visitorEl) buildVisitor(); }
 export function setMovement(enabled) { state.enabled = !!enabled && currentMode !== 'vr'; input.setEnabled(state.enabled); if (!state.enabled) { state.vel = {x: 0, z: 0}; state.path = null; } }
 export function isXR() { return !!scene?.is('vr-mode'); }

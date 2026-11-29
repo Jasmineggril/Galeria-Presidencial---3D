@@ -319,3 +319,50 @@ dialog,dialog.detail-dialog,dialog.avatar-dialog,dialog.account-dialog,dialog.in
  .quiz-dialog .result-number{font-size:56px;line-height:1.1;margin:4px 0 10px}
  .quiz-dialog .quiz-actions{gap:6px}.quiz-dialog .quiz-actions button{min-height:44px;padding-top:10px;padding-bottom:10px}
 }
+/* ===== Cantinas históricas e carteira ===== */
+.canteen-dialog{width:min(880px,calc(100vw - 16px));padding:44px 40px 0;overflow:auto;overscroll-behavior:contain}
+.canteen-dialog h2{font:normal 30px/1.2 Georgia,serif;margin:8px 0 6px;outline:none}
+.canteen-context{font-size:14px;color:#4b574e;margin:0 0 14px}
+.canteen-wallet{display:grid;grid-template-columns:minmax(180px,auto) 1fr;gap:10px 18px;align-items:start;background:#233e34;color:#f3eee0;padding:14px 18px;border-left:4px solid var(--gold)}
+.canteen-balance{margin:0;display:flex;flex-direction:column;gap:2px}.canteen-balance span{font:600 11px Arial,sans-serif;letter-spacing:1.2px;text-transform:uppercase;color:#d7c493}.canteen-balance strong{font:30px Georgia,serif}
+.canteen-currency{margin:0;font-size:13px;line-height:1.55;color:#e6dcc3}.canteen-currency strong{color:#fff}
+.canteen-virtual{grid-column:1/-1;margin:0;font-size:12.5px;line-height:1.5;color:#d7c493}
+.canteen-heading{font:22px Georgia,serif;margin:20px 0 10px}
+.canteen-menu{display:grid;gap:12px}
+.canteen-item{display:grid;grid-template-columns:72px 1fr;gap:14px;border:1px solid #d9d5c8;background:#fffcf5;padding:14px}
+.canteen-icon{width:72px;height:72px;background:#efe8d8;border-radius:8px}
+.canteen-item h3{font:22px Georgia,serif;margin:2px 0 4px}.canteen-item p{margin:0 0 8px;font-size:14px;line-height:1.5}
+.canteen-kind{font:600 10.5px Arial,sans-serif;letter-spacing:1.4px;color:#7a5d2e}
+.canteen-item dl,.canteen-confirm dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:6px 0 8px;font-size:13px;line-height:1.5}
+.canteen-item dt,.canteen-confirm dt{font-weight:600;color:#233e34}.canteen-item dd,.canteen-confirm dd{margin:0;color:#3e4a43}
+.canteen-sources{font-size:12.5px!important;color:#4b574e}.canteen-sources a{text-decoration:underline;overflow-wrap:anywhere}
+.canteen-price{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:6px 0}
+.canteen-price strong{font:24px Georgia,serif;color:var(--ink)}
+.canteen-badge{font:600 11px Arial,sans-serif;letter-spacing:.6px;text-transform:uppercase;background:#efe8d8;border:1px solid #c9b88f;color:#6b5a3b;padding:4px 8px;border-radius:999px}
+.canteen-price button{margin-left:auto;min-height:44px;padding:10px 18px}
+.canteen-missing{color:#8a3d33;font-size:13px}
+.canteen-fiction{font-size:12px!important;color:#6b5a3b;font-style:italic}
+.canteen-confirm{border:2px solid var(--ink);background:#f6f3eb;padding:14px 16px;margin:14px 0}
+.canteen-confirm h3{font:22px Georgia,serif;margin:0 0 6px}
+.canteen-confirm select{min-height:44px;padding:6px 10px;font:inherit;border:1px solid #b8a98a;border-radius:6px;background:#fff}
+.canteen-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;align-items:center}.canteen-actions button{min-height:44px;padding:10px 18px}
+.canteen-more{border-top:1px solid #d9d5c8;padding:10px 0}.canteen-more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.canteen-more ul{margin:6px 0;padding-left:1.1rem;font-size:14px;line-height:1.7}
+.currency-timeline{list-style:none;margin:6px 0;padding:0;display:grid;gap:6px}
+.currency-timeline li{display:grid;grid-template-columns:minmax(150px,auto) 1fr;gap:2px 12px;padding:8px 10px;border-left:3px solid #d9d5c8;font-size:13.5px}
+.currency-timeline li small{grid-column:1/-1;color:#5d6a5f}
+.currency-timeline li.current{border-left-color:var(--gold);background:#efe8d8}
+.canteen-dialog .quiz-actions{position:sticky;bottom:0;background:var(--paper);margin:12px -40px 0;padding:10px 40px max(12px,env(safe-area-inset-bottom));border-top:1px solid #d9d5c8}
+.veil-transition{max-width:560px;margin:8px auto 0;font-size:15px;line-height:1.55;color:#e6dcc3}
+@media(max-width:700px),(orientation:landscape) and (max-height:560px){
+ .canteen-dialog{padding:52px 16px 0}.canteen-dialog h2{font-size:24px}
+ .canteen-wallet{grid-template-columns:1fr}
+ .canteen-item{grid-template-columns:1fr;padding:12px}.canteen-icon{width:56px;height:56px}
+ .canteen-item dl,.canteen-confirm dl{grid-template-columns:1fr}.canteen-item dt,.canteen-confirm dt{margin-top:4px}
+ .canteen-price button{margin-left:0;width:100%}
+ .currency-timeline li{grid-template-columns:1fr}
+ .canteen-dialog .quiz-actions{margin:12px -16px 0;padding-left:16px;padding-right:16px}
+}
+.canteen-confirm .canteen-virtual{color:#5d4b2c;font-size:13px}
+.canteen-actions .secondary,.canteen-price .secondary{background:#e7e2d7;color:var(--ink);border:1px solid #cfc7b4;font:600 13px Arial,sans-serif}
+.canteen-price .secondary:disabled{opacity:1;color:#7d3a31;background:#f1e5df;border-color:#d9b8ae}

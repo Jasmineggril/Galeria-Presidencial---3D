@@ -2,6 +2,10 @@ import {TalkingBustView} from './talking-bust.js';
 import {DATA_SOURCES} from './public-data.js';
 import {CATALOG,ROOMS,SPECIALS} from './catalog.js';
 import {createQuizUI} from './quiz-ui.js';
+import {createCanteenUI} from './canteen-ui.js';
+import {reward,loadWallet} from './wallet-store.js';
+import {rewardFor,formatMoney} from './wallet.js';
+import {periodByRoom,currencyById,transitionText,menuItem} from './history-data.js';
 import {TEAM} from './content.js';
 import {registerCatalogBusts} from './catalog-busts.js';
 import {getBustReference} from './bustos-referencias/bustos.js';
@@ -13,7 +17,7 @@ import {markVisited,saveQuizResult,loadProgress,saveProgress,loadRemoteProgress,
 import {isGuestMode,currentAccountLabel,signUp,signIn,signOut,requestPasswordReset,loadSession,backendConfig} from './account.js';
 import {validateSignIn,validateSignUp,validateEmail} from './forms.js';
 import {CAMERA_LABELS,nextMode} from './camera-rig.js';
-import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState,lookBy,zoomCamera} from './scene.js';
+import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState,lookBy,zoomCamera,setHeldItem} from './scene.js';
 import {afterDialogClose} from './input.js';
 import {readGamepad,newlyPressed,menuDirection,nextFocusIndex,shouldRepeat} from './gamepad.js';
 
@@ -127,7 +131,7 @@ async function syncAfterLogin(){reloadVisited();const remote=await loadRemotePro
 function openDialog(d){if(!document.querySelector('dialog[open]'))d._opener=document.activeElement;document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==d)x.close();});setMovement(false);setJoystick(0,0);if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});d._cleaned=false;if(!d.open)d.showModal();}
 // A limpeza roda uma única vez por fechamento: pelo evento `close` e também logo após
 // close()/Esc, pois alguns navegadores só disparam `close` quando a página é desenhada.
-for(const d of document.querySelectorAll('dialog')){const nativeClose=d.close.bind(d);const cleanup=()=>{if(d._cleaned||d.open)return;d._cleaned=true;afterClose(d);};d.close=v=>{nativeClose(v);cleanup();};d.querySelector('[data-close]').onclick=()=>d.close();d.addEventListener('close',cleanup);d.addEventListener('cancel',()=>setTimeout(cleanup,0));d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}});}
+for(const d of document.querySelectorAll('dialog')){const nativeClose=d.close.bind(d);const cleanup=()=>{if(d._cleaned||d.open)return;d._cleaned=true;afterClose(d);};d.close=v=>{nativeClose(v);cleanup();};d.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>d.close());d.addEventListener('close',cleanup);d.addEventListener('cancel',()=>setTimeout(cleanup,0));d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}});}
 /* Busto 3D dentro da ficha: gira na frente de quem lê, com os botões ou arrastando. */
 let bustViewer=null;
 function turnBust(p,delta){bustViewer?.rotateBy(delta);if(p.room===activeRoom&&ready)rotateBust(p.id,delta);}
@@ -187,14 +191,15 @@ async function travel({room:to,arrival,via}){
  if(travelling||!room(to))return;travelling=true;narrator.stop();setMovement(false);setJoystick(0,0);
  const r=room(to),veil=$('transition-veil');
  $('veil-kind').textContent=via==='elevator'?'ELEVADOR ACESSÍVEL':via==='stairs-up'?'SUBINDO A ESCADA':'DESCENDO PARA O PRÓXIMO NÍVEL';
- $('veil-title').textContent='Sala '+pad2(to)+' · '+r.title;$('veil-note').textContent=r.years+' · carregando a sala…';
+ $('veil-title').textContent='Sala '+pad2(to)+' · '+periodByRoom(to).numeral+' · '+r.title;$('veil-note').textContent=r.years+' · carregando a sala…';
+ {const from=room(activeRoom);$('veil-transition').textContent=from&&from.id!==to?(to>from.id?'Você está saindo de '+from.title+' e entrando em '+r.title+'. ':'Você está saindo de '+from.title+' e voltando a '+r.title+'. ')+transitionText(from.id,to):'';}
  veil.hidden=false;veil.classList.remove('out');
  await new Promise(res=>setTimeout(res,reducedMotion?60:420));
  changeRoom(to,true,arrival);
  await new Promise(res=>setTimeout(res,reducedMotion?60:380));
  veil.classList.add('out');setTimeout(()=>{veil.hidden=true;},reducedMotion?0:320);
  travelling=false;if(entered)setMovement(true);$('scene-container').focus({preventScroll:true});
- toast(arrival==='landing'?'Você voltou ao patamar da Sala '+pad2(to)+'. A escada sobe para o salão.':'Você chegou à Sala '+pad2(to)+' · '+r.title+'.');
+ toast((arrival==='landing'?'Você voltou ao patamar da Sala '+pad2(to)+'. A escada sobe para o salão.':'Você chegou à Sala '+pad2(to)+' · '+r.title+'.')+' '+currencyNotice(to));
 }
 function applyMode(mode){const m=setCameraMode(mode);store.set('gp.camera',m);document.querySelectorAll('[data-camera]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.camera===m)));$('camera-cycle').textContent=m==='first'?'1ª':m==='third'?'3ª':'ALTO';$('camera-cycle').setAttribute('aria-label','Câmera: '+CAMERA_LABELS[m]+'. Tocar para trocar');if(entered)toast('Câmera: '+CAMERA_LABELS[m]+(m==='iso'?' · clique no chão para caminhar':''));}
 document.querySelectorAll('[data-camera]').forEach(b=>b.onclick=()=>applyMode(b.dataset.camera));
@@ -228,19 +233,25 @@ async function renderBustReference(p){
   console.error('Falha ao carregar referência visual 2D para '+p.id+':',error);
  }
 }
-async function openDetail(id){const request=++detailRequest;await recordingsReady;if(request!==detailRequest)return;const p=find(id);if(!p)return;current=p;visited.add(id);progress();markVisited(id);saveProgress({...loadProgress(),visited:[...visited]});narrator.stop();if(isXR()){if(activeRoom!==p.room)changeRoom(p.room,false);const m=members(p.room);showXRDetail(m.find(x=>x.id===id),m.findIndex(x=>x.id===id));return;}
+async function openDetail(id){const request=++detailRequest;await recordingsReady;if(request!==detailRequest)return;const p=find(id);if(!p)return;current=p;visited.add(id);creditRewards(['bust:'+id]);progress();markVisited(id);saveProgress({...loadProgress(),visited:[...visited]});narrator.stop();if(isXR()){if(activeRoom!==p.room)changeRoom(p.room,false);const m=members(p.room);showXRDetail(m.find(x=>x.id===id),m.findIndex(x=>x.id===id));return;}
  $('detail-image').src=p.image||'assets/studies/'+p.id+'.webp';$('detail-image').alt=p.image?'Retrato de '+p.name:'Prévia do busto estilizado provisório de '+p.name;$('detail-era').textContent=room(p.room).title;$('detail-name').textContent=p.name;$('detail-years').textContent=p.years;const credit=p.portraitCredit;$('portrait-credit').replaceChildren();if(credit){$('portrait-credit').append(document.createTextNode('Fotografia histórica: '+credit.artist+' · '+credit.license+' · '),link('Origem e licença ↗',credit.page));} $('comparison-image').src='assets/studies/'+p.id+'.webp';$('comparison-image').alt='Estudo 3D provisório de '+p.name+' para comparar com o retrato histórico';$('detail-facts').textContent=p.regime+' · '+p.accession;$('detail-summary').textContent=p.summary;if(p.id==='lula')$('detail-summary').append(document.createTextNode(' '),link('Ver Lula animado e ouvir a narração ↗','lula-piloto.html'));$('detail-milestone').textContent='Contexto e fontes';$('detail-context').textContent='O acervo reúne 36 presidentes individuais, incluindo interinos, sem contar substituições ocasionais em viagens. Retornos ao cargo estão reunidos na mesma ficha. As esculturas são estudos estilizados, sem fidelidade facial garantida.';$('detail-source').href=p.source;if(p.sourceAccessed)$('detail-source').title='Fonte consultada em '+p.sourceAccessed+'. '+ (p.sourceUse||'');$('detail-source').textContent='Consultar '+p.sourceName+' ↗';$('detail-index').textContent=(CATALOG.indexOf(p)+1)+' / '+CATALOG.length;
  $('observe-bust').onclick=()=>{$('detail-dialog').close();observe(p);};$('rotate-left').onclick=()=>turnBust(p,-30);$('rotate-right').onclick=()=>turnBust(p,30);$('reset-bust').onclick=()=>{bustViewer?.setAngle(0);if(p.room===activeRoom&&ready)resetBust(p.id);};
  bustReferenceHeading.textContent='Conceito visual de '+p.name;bustReferencePanel.open=false;
  detailAvatar?.destroy();detailAvatar=null;$('detail-avatar').hidden=p.id!=='lula';openDialog($('detail-dialog'));openBustViewer(p);{const rb=document.getElementById('bust-'+p.id);if(rb&&p.room===activeRoom)bustViewer?.setAngle(rb.getAttribute('rotation')?.y||0);}narrator.load(p.narration,recordings[p.id]);if(p.id==='lula')detailAvatar=new TalkingBustView($('detail-avatar'),{audio:()=>narrator.recorded.audio});$('detail-dialog').scrollTop=0;document.querySelector('.detail-copy').scrollTop=0;
 }
 /* ---------------- quiz: interface em quiz-ui.js; perguntas e sorteio em quiz-bank.js */
+/* ---------------- carteira histórica: recompensas (uma vez por ação) */
+function moneyLine(room,amount){const p=periodByRoom(room);return formatMoney(p.currency,amount)+' na carteira da Sala '+pad2(room)+' ('+currencyById(p.currency).name+')';}
+async function creditRewards(ids){const gained={};for(const id of ids){const r=await reward(id);if(r.ok){const info=rewardFor(id);gained[info.room]=(gained[info.room]||0)+info.amount;}}const rooms=Object.keys(gained);if(rooms.length)toast('Crédito educativo: +'+rooms.map(r=>moneyLine(Number(r),gained[r])).join(' · +')+'. Valor virtual, sem valor real.');}
+function currencyNotice(id){const p=periodByRoom(id),c=currencyById(p.currency);return 'Cantina: '+c.name+' ('+c.symbol+'), data de referência '+p.refLabel+'.';}
 function quizStorageNote(){return loadSession()&&!isGuestMode()?'Resultado salvo no seu perfil e sincronizado com a conta.':'Modo convidado: o resultado fica salvo somente neste dispositivo e pode ser apagado ao limpar os dados do navegador.';}
 const quizUI=createQuizUI({room,find,openDialog,isXR,showXRQuiz,stopNarration:()=>narrator.stop(),storageNote:quizStorageNote,
  save:(key,score,total)=>{const p=saveQuizResult(key,score,total);renderRooms();return p;},
+ onFinished:(questions,answers,scope,r)=>{const ids=questions.filter((q,i)=>answers[i]===q.answer).map(q=>'q:'+q.id);if(scope==='room')ids.unshift('quiz:sala-'+r);creditRewards(ids);},
  openPanel:id=>{resumeQuizAfterDetail=true;openDetail(id);},
  reviewContent:r=>{$('quiz-dialog').close();$('search').value='';$('room-filter').value=r?String(r):'all';renderCollection();$('collection').scrollIntoView({behavior:reducedMotion?'auto':'smooth'});},
 });
+const canteenUI=createCanteenUI({openDialog,room,toast,onHeld:(id,info)=>setHeldItem(info?.icon||null)});
 function startQuiz(scope){resumeQuizAfterDetail=false;quizUI.start(scope,activeRoom);}
 function info(title,build){narrator.stop();$('info-title').textContent=title;$('info-content').replaceChildren();build($('info-content'));openDialog($('info-dialog'));}
 function showAbout(){info('O projeto e a equipe',root=>{root.append(el('p','Museu virtual educativo desenvolvido em A-Frame e JavaScript para Projeto Aplicado V — Gestão e Produção, UnDF, 2026.2. Professora Cíntia da Costa Souza.'));const list=el('ul');TEAM.forEach(x=>list.append(el('li',x)));root.append(list,el('h3','Uma experiência em construção'),el('p','O acervo reúne 36 presidentes individuais, incluindo interinos, com corte histórico em 02/11/2026. Juntas e pessoas que não exerceram o cargo aparecem separadamente. Os bustos são estudos originais estilizados e provisórios (processo v2), gerados por geometria a partir de uma revisão visual grosseira das fotografias públicas; não são digitalizações nem reconstruções fiéis. Deodoro e Floriano foram o piloto com revisão mais detalhada.'),el('h3','Áudio e acessibilidade'),el('p','As narrações são dramatizações educativas: 19 gravadas no ElevenLabs com voz sintética e as demais pela síntese de voz do navegador. Não imitam vozes reais. Os roteiros permanecem disponíveis em texto. Todo o acervo pode ser consultado sem caminhar pela sala.'),el('h3','Como visitar'),el('p','WASD ou setas para caminhar, arraste para olhar, Espaço, Enter ou E para interagir com o objeto selecionado e C para trocar a câmera (primeira pessoa, terceira pessoa ou visão elevada). Cada sala tem um totem de quiz perto da entrada. No celular e no tablet, use o joystick e o botão de interação. As salas se ligam por portas e escadas; há elevador acessível e acesso direto pelo menu. WebXR exige equipamento compatível e HTTPS; a validação em headset permanece pendente.'),el('p','Sem servidor configurado, a visita é de convidado: progresso, quiz e aparência ficam apenas neste navegador.'));});}
@@ -264,7 +275,7 @@ $('interact-button').onclick=()=>interact();$('interact-action').onclick=()=>int
 for(const [id,delta] of [['prev-view',-1],['next-view',1]])$(id).onclick=()=>{const m=members(activeRoom);viewIndex=(viewIndex+delta+m.length)%m.length;goTo(m[viewIndex].id);};
 $('narrate-play').onclick=()=>narrator.play();$('narrate-pause').onclick=()=>narrator.pause();$('narrate-restart').onclick=()=>narrator.restart();$('narrate-stop').onclick=()=>narrator.stop();$('dock-stop').onclick=()=>narrator.stop();$('narrate-volume').oninput=()=>narrator.setVolume(Number($('narrate-volume').value));
 $('next-panel').onclick=()=>openDetail(CATALOG[(CATALOG.indexOf(current)+1)%CATALOG.length].id);$('previous-panel').onclick=()=>openDetail(CATALOG[(CATALOG.indexOf(current)+CATALOG.length-1)%CATALOG.length].id);
-$('start-quiz').onclick=()=>startQuiz('room');$('general-quiz').onclick=()=>startQuiz('all');$('quiz-next').onclick=()=>quizUI.next();$('quiz-back').onclick=()=>$('quiz-dialog').close();$('sources-button').onclick=showSources;$('footer-credits').onclick=showSources;$('about-button').onclick=showAbout;
+$('start-quiz').onclick=()=>startQuiz('room');$('open-canteen').onclick=()=>canteenUI.open(activeRoom);$('general-quiz').onclick=()=>startQuiz('all');$('quiz-next').onclick=()=>quizUI.next();$('quiz-back').onclick=()=>$('quiz-dialog').close();$('sources-button').onclick=showSources;$('footer-credits').onclick=showSources;$('about-button').onclick=showAbout;
 $('avatar-button').onclick=openAvatar;$('account-button').onclick=()=>openAccount();
 $('avatar-save').onclick=()=>{currentAvatar=saveAvatar(currentAvatar);savedAvatar=currentAvatar;const p=loadProgress();if(loadSession()&&!isGuestMode())saveProgress({...p,avatar:currentAvatar});applyVisitorAvatar(currentAvatar);toast(loadSession()&&!isGuestMode()?'Aparência salva e sincronizada com sua conta.':'Aparência salva neste navegador (modo convidado).');$('avatar-dialog').close();};
 $('avatar-reset').onclick=()=>{currentAvatar={...clearAvatar()};buildAvatarForm();refreshPreviewModel();toast('Aparência padrão restaurada. Salve para aplicar na sala.');};
@@ -273,8 +284,8 @@ function failed(reason){clearTimeout(loadTimeout);$('scene-fallback').hidden=fal
 renderRooms();renderCollection();loadTimeout=setTimeout(()=>{if(!ready)failed('A sala 3D está demorando para carregar. Continue pelo acervo em texto.');},25000);
 const startMode=['first','third','iso'].includes(store.get('gp.camera'))?store.get('gp.camera'):'third';
 initializeScene({
- ready(){ready=true;clearTimeout(loadTimeout);$('scene-fallback').hidden=true;$('gallery-status').textContent='GALERIA 3D · SALA 01';$('enter-button').disabled=false;$('enter-button').textContent='Entrar no museu →';setMovement(false);applyMode(startMode);applyQuality(quality);},
- error:failed,detail:openDetail,quiz:()=>startQuiz('room'),travel,lobby:leaveToLobby,finish:finishTour,
+ ready(){ready=true;clearTimeout(loadTimeout);$('scene-fallback').hidden=true;$('gallery-status').textContent='GALERIA 3D · SALA 01';$('enter-button').disabled=false;$('enter-button').textContent='Entrar no museu →';{const held=loadWallet().held;if(held&&menuItem(held))setHeldItem(menuItem(held).info.icon);}setMovement(false);applyMode(startMode);applyQuality(quality);},
+ error:failed,detail:openDetail,quiz:()=>startQuiz('room'),canteen:()=>canteenUI.open(activeRoom),travel,lobby:leaveToLobby,finish:finishTour,
  nextMembers:id=>room(id)?members(id):[],
  narrate:p=>{current=find(p.id);narrator.load(current.narration,recordings[current.id]);narrator.play();},
  location:p=>{if(p&&p.zone){renderRoute(p.zone);return;}$('current-location').textContent=p?.name||room(activeRoom).title;},

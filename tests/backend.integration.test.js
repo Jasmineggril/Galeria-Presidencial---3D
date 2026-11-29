@@ -102,6 +102,47 @@ test('progress isolated between users', async () => {
   assert.deepEqual(pb.json.progress.visited || [], []);
 });
 
+test('wallet: server validates price, balance, duplicates and rewards; isolated per user', async () => {
+  const la = await request('POST', '/auth/signin', { email: 'a@test.org', password: 'password123' });
+  const lb = await request('POST', '/auth/signin', { email: 'b@test.org', password: 'password123' });
+  const A = { Authorization: 'Bearer ' + la.json.session.access_token }, B = { Authorization: 'Bearer ' + lb.json.session.access_token };
+  assert.equal((await request('GET', '/wallet')).status, 401, 'sem login não há carteira');
+  const w0 = (await request('GET', '/wallet', null, A)).json.wallet;
+  const start = w0.balances['1'];
+  // Preço e saldo enviados pelo cliente são ignorados.
+  const buy = await request('POST', '/wallet/purchase', { itemId: '1:cafe', quantity: 1, requestId: 'srv-pedido-01', price: 1, balance: 999999 }, A);
+  assert.equal(buy.status, 200); assert.equal(buy.json.ok, true);
+  assert.equal(buy.json.receipt.unitPrice, 100);
+  assert.equal(buy.json.wallet.balances['1'], start - 100);
+  // Pedido repetido não desconta de novo, nem em paralelo.
+  const [d1, d2] = await Promise.all([
+    request('POST', '/wallet/purchase', { itemId: '1:cafe', requestId: 'srv-pedido-01' }, A),
+    request('POST', '/wallet/purchase', { itemId: '1:cafe', requestId: 'srv-pedido-01' }, A)
+  ]);
+  assert.equal(d1.json.reason, 'duplicate'); assert.equal(d2.json.reason, 'duplicate');
+  assert.equal((await request('GET', '/wallet', null, A)).json.wallet.balances['1'], start - 100);
+  // Compras paralelas diferentes descontam cada uma exatamente uma vez.
+  await Promise.all(['srv-pedido-02', 'srv-pedido-03', 'srv-pedido-04'].map(id => request('POST', '/wallet/purchase', { itemId: '1:cafe', requestId: id }, A)));
+  assert.equal((await request('GET', '/wallet', null, A)).json.wallet.balances['1'], start - 400);
+  // Sem saldo: recusada.
+  const big = await request('POST', '/wallet/purchase', { itemId: '1:docesOvos', quantity: 3, requestId: 'srv-pedido-05' }, A);
+  const big2 = await request('POST', '/wallet/purchase', { itemId: '1:docesOvos', quantity: 3, requestId: 'srv-pedido-06' }, A);
+  assert.equal(big2.status, 409); assert.equal(big2.json.reason, 'insufficient');
+  assert.ok(big.json.ok || big.json.reason === 'insufficient');
+  // Recompensa uma única vez; inválida recusada.
+  const r1 = await request('POST', '/wallet/reward', { rewardId: 'bust:deodoro' }, A);
+  const r2 = await request('POST', '/wallet/reward', { rewardId: 'bust:deodoro' }, A);
+  assert.equal(r1.json.ok, true); assert.equal(r2.json.reason, 'duplicate');
+  assert.equal((await request('POST', '/wallet/reward', { rewardId: 'moedas:999999' }, A)).status, 400);
+  // PUT /progress não altera a carteira.
+  const before = (await request('GET', '/wallet', null, A)).json.wallet.balances['1'];
+  await request('PUT', '/progress', { progress: { visited: [], wallet: { balances: { 1: 99999999 } } } }, A);
+  assert.equal((await request('GET', '/wallet', null, A)).json.wallet.balances['1'], before);
+  // Outra conta não vê nada disso.
+  const wb = (await request('GET', '/wallet', null, B)).json.wallet;
+  assert.equal(wb.balances['1'], start); assert.deepEqual(wb.purchases, {});
+});
+
 test('admin denied for visitor', async () => {
   const login = await request('POST', '/auth/signin', { email: 'user@test.org', password: 'password123' });
   const token = login.json.session.access_token;

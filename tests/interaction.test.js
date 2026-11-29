@@ -120,3 +120,22 @@ test('com vários objetos próximos, a escolha é única e previsível', () => {
   const ahead = nearestInteractable(L, {x: 0, y: 0, z: 0}, Math.PI / 2), behind = nearestInteractable(L, {x: 0, y: 0, z: 0}, -Math.PI / 2);
   if (ahead && behind) assert.ok(ahead.x <= 0 && behind.x >= 0);
 });
+
+test('cantina alcançável em todas as salas, sem bloquear rotas, passagens nem chegadas', async () => {
+  const {findPath} = await import('../dist/world.js');
+  [2, 10, 2, 9, 5, 8].forEach((count, i) => {
+    const L = roomLayout({roomId: i + 1, count});
+    const c = L.canteen;
+    const spot = {x: c.x + c.width / 2 + 0.6, y: 0, z: c.z};
+    assert.ok(isWalkable(L, spot.x, spot.z, new Set()), 'sala ' + (i + 1) + ': ponto diante do balcão');
+    assert.equal(nearestInteractable(L, spot, -Math.PI / 2)?.type, 'canteen', 'sala ' + (i + 1));
+    // Da entrada, há caminho livre até cada busto, o totem, a cantina e as portas do fundo.
+    const from = L.spawns.entry;
+    const targets = [...L.stations.map(s => s.view), {x: L.quiz.x - 1.3, z: L.quiz.z}, spot, ...L.doors.filter(d => (d.y ?? 0) === 0).map(d => ({x: d.x, z: d.z + (d.facing === 0 ? 1 : -1)}))];
+    for (const t of targets) assert.ok(findPath(L, from, t, new Set()), 'sala ' + (i + 1) + ': sem caminho até ' + JSON.stringify(t));
+    // Chegadas não ficam dentro nem selecionam a cantina.
+    for (const s of Object.values(L.spawns).filter(Boolean)) assert.notEqual(nearestInteractable(L, {x: s.x, y: 0, z: s.z}, 0)?.type, 'canteen');
+    // O balcão fica longe da escada e do elevador.
+    for (const d of L.doors) assert.ok(Math.hypot(d.x - c.x, d.z - c.z) > 4, 'sala ' + (i + 1) + ': cantina perto da passagem ' + d.id);
+  });
+});

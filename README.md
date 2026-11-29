@@ -3,7 +3,7 @@
 Museu virtual educativo em 3D sobre a história republicana brasileira. O visitante percorre seis salas, de 1889 até hoje, observa bustos estilizados dos 36 presidentes, ouve narrações em forma de dramatização educativa, lê as fichas com fontes e faz quizzes em cada sala.
 
 Publicação: https://galeriapresidencial3d.vercel.app (cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build).
-Versão do pacote: 0.12.0.
+Versão do pacote: 0.13.0.
 
 ## Objetivo educativo e público
 
@@ -46,18 +46,25 @@ Identificadas no código deste repositório:
 - **Progresso**: peças visitadas, aparência e resultados de quiz (último, melhor e número de tentativas) ficam salvos neste navegador (`localStorage`). Cada conta conectada usa um registro separado do convidado, para que resultados de pessoas diferentes no mesmo navegador não se misturem.
 - **Selo por sala**: a lista de salas mostra "✓ quiz feito" depois de concluir o quiz da sala e "★ domínio" quando alguma tentativa chega a 80% de acertos. Concluir o quiz não é tratado como dominar o conteúdo. Não há ranking, cronômetro nem modo multijogador.
 
+- **Cantinas históricas**: um balcão em cada sala, perto da entrada, à esquerda. Cada um tem bebidas e doces com fonte para a data de referência da sala, além de ingredientes, alergênicos conhecidos, contexto e preço na moeda vigente. Veja [Cantinas, moedas e passagens](#cantinas-moedas-e-passagens).
+- **Carteira histórica**: saldo virtual por sala, na moeda da data da cantina. Recompensas valem uma vez por ação; cada compra pede confirmação e gera recibo; há inventário e o personagem pode segurar o item comprado.
+- **Passagens com identidade de cada era**: placas com número, numeral romano, nome e período da sala de destino; setas de ida e volta; luz na cor da era; e o texto "Você está saindo de … e entrando em …" com a transição histórica. A escada, o elevador e o menu mostram a mesma informação.
+
 ### Demonstrativo ou provisório
 
 - **Bustos v2** (`dist/bust-sculpt.js`): geometria procedural estilizada e **provisória**, baseada numa revisão visual grosseira das fotografias públicas. **Não têm fidelidade facial validada.** Deodoro e Floriano foram o piloto com revisão mais detalhada; os outros 34 aguardam revisão individual. Os GLB e as prévias anteriores continuam em `dist/assets/busts/` e `dist/assets/studies/`.
 - **Conceitos 2D gerados por IA**: ficam numa "Área de desenvolvimento" recolhida na ficha, identificados como conceito 2D de apoio. Não são fotografias, modelos 3D nem texturas faciais, e não aparecem na sala.
 - **Piloto do Lula** (`dist/lula-piloto.html`): personagem animado que pisca, mexe a cabeça e abre a boca conforme a amplitude do áudio. Não é reconstrução facial nem sincronização de fonemas.
 - **Área administrativa** (`dist/admin.html`): demonstrativa, ligada ao backend local.
+- **Preços das cantinas**: todos são ilustrativos. Cada produto mostra o aviso "Valor ilustrativo para a atividade educativa; não representa preço histórico comprovado." Nenhum preço histórico foi documentado nesta versão.
+- **Cardápios**: montados com fontes secundárias. Só o Banco Central e o Senado (moedas) foram lidos na íntegra; as demais fontes foram localizadas por busca e estão marcadas como "leitura completa pendente".
 
 ### Dependente de infraestrutura externa
 
 - **Conta e perfil**: os formulários de entrar, criar conta e recuperar senha só funcionam com um backend configurado (veja [Backend opcional](#backend-opcional)). Na publicação do Vercel não há backend: os formulários aparecem desativados, com explicação, e a visita segue como convidado.
 - **Recuperação de senha**: só é oferecida quando o servidor declara envio de e-mail (`passwordRecovery: true`). O backend local não envia e-mails.
 - **Sincronização do progresso com a conta**: só acontece com backend configurado e sessão ativa.
+- **Carteira com conta**: saldo, recompensas e compras são validados e guardados pelo servidor. O preço vem do cardápio do servidor, o mesmo pedido não desconta duas vezes e o envio do progresso não altera a carteira. Sem backend, a carteira é do convidado, neste dispositivo.
 - **WebXR (realidade virtual)**: fichas, narração e quiz têm painéis imersivos que usam o mesmo objeto de perguntas e pontuação do quiz em HTML. Requer HTTPS e equipamento compatível; **não foi validado em headset**.
 - **Narrações ElevenLabs**: geradas fora do site; os MP3 ficam no repositório. A voz do navegador depende do sistema do visitante.
 
@@ -76,6 +83,10 @@ dist/                    site publicado (abrir por servidor HTTP, não por file:
   quiz-bank.js           banco de 60 questões, temas e montagem das sessões (puro, testado)
   model.js               regras do quiz: resposta única, avanço e pontuação (puro, testado)
   quiz-ui.js             interface HTML do quiz: escolher, confirmar, explicação, resultado e revisão
+  history-data.js        moedas, períodos, produtos, cardápios, regras da carteira, transições e fontes (puro, testado)
+  wallet.js              regras da carteira: recompensas, compras, inventário e formatação exata (puro, testado)
+  wallet-store.js        onde a carteira fica: neste dispositivo (convidado) ou no servidor (conta)
+  canteen-ui.js          interface da cantina: cardápio, confirmação, recibo, inventário e linha do tempo das moedas
   catalog.js             36 biografias, roteiros, fontes, salas e casos especiais
   progress.js            progresso por convidado ou conta, resultados e selos do quiz (testado)
   account.js, forms.js   sessão e validação de formulários
@@ -115,7 +126,7 @@ npm test
 npm run check
 ```
 
-`npm test` executa 79 testes automatizados. `npm run check` verifica a sintaxe de todos os módulos e depois executa os mesmos testes. O que eles cobrem:
+`npm test` executa 96 testes automatizados. `npm run check` verifica a sintaxe de todos os módulos e depois executa os mesmos testes. O que eles cobrem:
 
 - **Quiz** (`tests/quiz.test.js`):
   - estrutura do banco: 10 questões por sala e 60 no total, IDs e enunciados únicos, quatro alternativas distintas, resposta, explicação e fonte em todas;
@@ -135,6 +146,24 @@ npm run check
   - resultados inválidos não são gravados;
   - o selo separa "concluído" de "domínio";
   - contas diferentes no mesmo navegador não misturam resultados.
+- **Cantinas e moedas** (`tests/history.test.js`):
+  - a linha do tempo monetária é contínua e confere com os marcos do Banco Central;
+  - cada cantina usa a moeda vigente na sua data de referência, dentro do período da sala;
+  - nenhum produto é posterior à data, e todos têm fonte, ingredientes e alergênicos;
+  - não há álcool nem presidentes associados a produtos;
+  - os preços são inteiros e marcados como ilustrativos;
+  - as fontes estão marcadas como lidas ou pendentes, e as passagens têm texto nos dois sentidos.
+- **Carteira** (`tests/wallet.test.js`):
+  - a compra desconta uma vez e o mesmo pedido repetido não desconta de novo;
+  - compra sem saldo é recusada, assim como quantidade, produto ou pedido inválidos;
+  - o preço enviado é ignorado;
+  - recompensas valem uma vez, também depois de recarregar;
+  - saldos ficam separados por sala, e a formatação exata de réis, Cr$, NCr$ e R$ é conferida.
+- **Servidor da carteira** (`tests/backend.integration.test.js`):
+  - o preço vem do servidor e compras repetidas, mesmo em paralelo, descontam uma vez;
+  - compra sem saldo responde 409 e recompensa repetida é recusada;
+  - `PUT /progress` não altera a carteira, e contas diferentes ficam isoladas.
+- **Rotas** (`tests/interaction.test.js`): a cantina é alcançável em todas as salas e há caminho livre da entrada até cada busto, totem, cantina e porta. A cantina não fica perto de escadas ou elevadores nem é selecionada nas chegadas.
 - **Demais testes**: planta, escada, colisão e caminhos; câmeras e entrada; personagem e bustos; catálogo e fontes; narração; controle de video game; backend (cadastro, login, isolamento de progresso, CORS, gravação atômica).
 
 ## Controles
@@ -210,6 +239,58 @@ Os controles pausam ao abrir fichas, quiz, conta, personalização e menus, e vo
   - **Com conta**: no perfil, apenas com backend configurado e sessão ativa (pela sincronização de progresso existente).
 - **WebXR**: o quiz em RV usa o mesmo objeto de perguntas e pontuação; lá, tocar numa alternativa já confirma a resposta.
 
+## Cantinas, moedas e passagens
+
+A visita continua aberta a todos: comprar, ganhar créditos ou acertar o quiz nunca é exigido para trocar de sala, e todas as informações das cantinas também ficam no botão **Cantina desta sala** (abaixo da galeria), inclusive sem WebGL.
+
+**Como funciona**
+- Aproxime-se do balcão (à esquerda da entrada). O balcão recebe destaque e aparece "Espaço / Enter — Ver cardápio da época". Também funcionam o clique, o toque e o botão de interação.
+- A janela da cantina pausa a caminhada e mostra:
+  - a moeda, o símbolo, a data de referência, quando a moeda circulou e o saldo;
+  - o aviso de dinheiro virtual;
+  - o cardápio, com o saldo necessário para cada item.
+- Ao comprar, aparece a confirmação com produto, quantidade (1 a 3), preço, total e saldo depois. "Confirmar compra" desconta uma única vez, mesmo com duplo clique, e mostra o recibo educativo com o contexto histórico do produto.
+- O item vai para o inventário e pode ser segurado na sala, como um objeto leve na mão do personagem.
+- Ao fechar, os controles e o foco voltam à sala.
+
+**Carteira**
+- Cada sala tem saldo próprio, na moeda da sua data. Não há conversão entre moedas.
+- Saldo inicial e recompensas (uma vez por ação, também depois de recarregar):
+  - conhecer cada presidente da sala (abrir a ficha);
+  - concluir o quiz da sala;
+  - acertar cada pergunta pela primeira vez.
+- O dinheiro é exclusivamente virtual: sem compra com dinheiro real, conversão, saque, transferência, apostas ou recompensas aleatórias.
+- Valores ficam em inteiros na menor unidade de cada moeda (réis ou centavos), sem arredondamento.
+
+| Sala | Data de referência | Moeda (símbolo) | Bebidas | Doces | Fontes principais |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 · República da Espada | 24/02/1891 | Real, plural réis (Rs; ex.: 2$000) | café coado; chá de erva-mate (consumo no Sul) | doces de ovos; goiabada | Rev. História Comparada (UFRJ); Pesquisa FAPESP; Prefeitura de Curitiba; Algranti (2005); Mangut (UFRJ); Agência FAPESP |
+| 2 · República Oligárquica | 07/09/1922 | Real, plural réis (Rs) | café coado; refrigerante de guaraná (lançado em SP em 1921) | sorvete de frutas; cocada | Camargo (UNESP); verbete sobre o lançamento de 1921 (conferir na Hemeroteca); Rev. Espaço Acadêmico (UEM); Monteleone; Fundaj |
+| 3 · Era Vargas e transição | junho de 1944 | Cruzeiro (Cr$), desde 01/11/1942 | café coado; refrigerante de guaraná | goiabada; cocada | as mesmas, por continuidade |
+| 4 · República de 1946 | 21/04/1960 | Cruzeiro (Cr$), ainda com centavos | café coado; mate gelado de praia (Rio, anos 1950) | sorvete de frutas; cocada | Geografia em Atos (UNESP); Rio Memórias |
+| 5 · Ditadura militar | junho de 1968 | Cruzeiro Novo (NCr$), desde 13/02/1967 | café coado; mate gelado; refrigerante de guaraná | pudim de leite condensado; goiabada | leite condensado fabricado no Brasil desde 1921 (O Povo) |
+| 6 · Nova República | 01/07/1995 | Real (R$), desde 01/07/1994 | café coado; mate gelado; açaí em polpa (Rio, anos 1990) | brigadeiro; cocada | Guimarães (NAEA/UFPA, 1998); Aedos (UFRGS) |
+
+- **Preços**: todos os preços são **ilustrativos** (fictícios do jogo), com aviso em cada produto. Nenhum é preço histórico documentado.
+- **Moedas**: a linha do tempo tem as 9 moedas, do réis ao Real, com datas e conversões do Banco Central. A Nova República sozinha teve cinco moedas, do cruzeiro ao Real; a cantina da Sala 6 usa a data de 01/07/1995 e explica isso.
+- **Apoio de cada produto**: indicado como "presença documentada", "ingrediente documentado; preparo sem data precisa" ou "tradição de longa data".
+- **Sem álcool e sem presidentes**: nenhuma bebida tem álcool, e nenhum presidente é associado ao consumo de produtos.
+
+**Passagens entre salas**
+- As placas da escada e do elevador mostram número, numeral romano (I a VI), nome e período da sala de destino.
+- No patamar e ao lado do elevador há um painel com "Você está saindo de [período] e entrando em [período]" e um parágrafo sobre a transição, escrito com base nas fichas do acervo. Na chegada, junto à entrada, há o painel de volta (↑).
+- A luz da escada usa a cor da era de destino.
+- O elevador e o menu de salas mostram o mesmo texto na tela de transição, sem penalidade por escolher a alternativa. A tela de transição respeita o movimento reduzido.
+- Os balcões ficam longe das escadas, elevadores e corredores; um teste confere que há caminho livre até cada busto, totem, cantina e porta.
+
+**Pendências de revisão documental**
+- **Fontes**: conferir o texto completo das fontes marcadas "localizada; leitura completa pendente". A rede desta sessão só permitiu ler o Banco Central e o Senado.
+- **Guaraná**: confirmar o anúncio do lançamento no Correio Paulistano de 18/08/1921 (Hemeroteca Digital).
+- **Erva-mate**: confirmar o consumo da bebida em 1891, não só a indústria ervateira.
+- **Pudim de leite condensado**: documentar a popularização da receita.
+- **Cruzeiro novo**: registrar a divergência sobre a equivalência (o Banco Central diz Cr$ 1.000; o glossário do Senado diz 100).
+- **Preços**: se houver interesse em preços históricos, procurá-los em anúncios da época antes de marcá-los como documentados.
+
 ## Backend opcional
 
 O backend é um servidor Node.js que grava em arquivo JSON e serve para uso local e demonstração. Ele não funciona no Vercel. Para iniciar:
@@ -219,6 +300,11 @@ npm run backend
 ```
 
 Depois abra o museu com `?backend=http://localhost:8787`. Com o backend ativo funcionam cadastro, login, perfil e sincronização de progresso, aparência e resultados de quiz.
+
+Rotas da carteira (todas exigem login): `GET /wallet`, `POST /wallet/reward` (`rewardId`), `POST /wallet/purchase` (`itemId`, `quantity`, `requestId`) e `POST /wallet/hold`.
+- O servidor calcula preço e recompensa pelas mesmas regras do site (`dist/wallet.js`) e grava dentro de uma trava de escrita.
+- Um `requestId` repetido não desconta de novo; preço e saldo enviados pelo cliente são ignorados.
+- O servidor não consegue comprovar que a pessoa abriu a ficha ou acertou a pergunta: aceita cada recompensa uma única vez e com valor fixo.
 
 Variáveis de ambiente: `PORT` (padrão 8787), `GP_DATA_FILE` (padrão `data/db.json`) e `GP_ALLOWED_ORIGINS` (origens permitidas no CORS, separadas por vírgula). O arquivo `docs/env.example` traz um exemplo sem segredos, e `docs/backend-schema.sql` traz o esquema de referência.
 
@@ -255,7 +341,7 @@ Três tipos de verificação, separados:
 2. **Navegador com emulação**: Chromium automatizado, sem GPU (WebGL por software). O tamanho de tela, o toque e a orientação são emulados.
 3. **Aparelho físico ou headset**: **não houve teste.**
 
-**Computador (1440 × 900), emulação**:
+**Quiz e interação · computador (1440 × 900), emulação**:
 1. Entrar no museu e chegar a um busto: aparece "Deodoro da Fonseca · 1889–1891 — Espaço / Enter — Conhecer presidente".
 2. Abrir a ficha com Espaço e, depois, com Enter: abre uma ficha só por vez.
 3. Fechar a ficha: o personagem volta a caminhar, com o foco na sala.
@@ -284,7 +370,20 @@ Nenhuma rolagem horizontal nos três.
 - o quiz da sala funciona, com escolha e confirmação;
 - ao fechar o quiz, o foco volta ao botão que o abriu.
 
-**Capturas reais** desta verificação estão em `docs/capturas/`, de `20-` a `28-`: busto selecionado, totem, quiz com alternativa selecionada, explicação e fonte, resultado com temas, celular, tablet e conta em 320 px.
+**Cantinas, carteira e passagens (emulação)**:
+- **Computador**:
+  1. Caminhar até o balcão da Sala 1: aparece "Cantina da época · 24/02/1891 · Real (plural réis) (Rs) — Espaço / Enter — Ver cardápio da época".
+  2. Abrir com Enter: a caminhada pausa e o foco vai para o título. Aparecem o saldo 2$000 e 4 produtos, cada um com o aviso de preço ilustrativo.
+  3. Comprar um café com duplo clique em "Confirmar": desconta só $100 (saldo 1$900), registra uma compra e mostra o recibo.
+  4. Segurar o item: o personagem passa a segurar a xícara.
+  5. Gastar até faltar saldo: o botão vira "Saldo insuficiente" e mostra quanto falta.
+  6. Fechar: o foco volta à sala e o personagem anda.
+  7. Abrir uma ficha: +$200 na carteira da Sala 1. Repetir ou recarregar a página não credita de novo, e o item segurado continua depois de recarregar.
+- **Elevador da Sala 1 para a Sala 2**: a tela de transição mostra "Sala 02 · II · República Oligárquica" e "Você está saindo de República da Espada e entrando em República Oligárquica", com o texto de 1894. A chegada informa a moeda da cantina, e o aviso da sala anterior não fica na tela.
+- **Celular em pé e deitado, com toque**: joystick até o balcão, "Toque em “Ver cardápio da época”", compra, recibo, fechar e voltar a caminhar. A janela cabe na tela (374 de 390 px e 734 de 750 px), sem rolagem lateral.
+- **Sem WebGL**: o botão "Cantina desta sala" abre a cantina da Sala 6 (R$ 5,00, 5 produtos). A compra só pelo teclado (Enter em "Comprar" e em "Confirmar") atualiza o saldo para R$ 2,50. A linha do tempo mostra as 9 moedas, com o Real destacado, e ao fechar o foco volta ao botão.
+
+**Capturas reais** desta verificação estão em `docs/capturas/`, de `20-` a `36-`. Da `29-` à `36-`: cantina, cardápio, confirmação, recibo, placa do elevador, celular e cantina sem WebGL. Antes delas: busto selecionado, totem, quiz com alternativa selecionada, explicação e fonte, resultado com temas, celular, tablet e conta em 320 px.
 
 ## Limitações atuais
 
@@ -292,6 +391,8 @@ Nenhuma rolagem horizontal nos três.
 - **Narração**: 17 presidentes ainda usam a voz do navegador, e não há sincronização labial de fonemas.
 - **Desempenho e conforto**: FPS, legibilidade e conforto não foram medidos em celulares, tablets, TVs e headsets reais. O desempenho medido aqui não representa um aparelho com GPU.
 - **Totem do quiz**: o texto da superfície 3D é só sinalização. As perguntas sempre abrem na janela HTML.
+- **Cantinas**: preços ilustrativos; fontes secundárias com leitura completa pendente (veja as pendências na seção das cantinas); o servidor não comprova a ação que gera cada recompensa, só garante que ela vale uma vez.
+- **Item segurado**: é uma forma simples presa ao personagem, sem animação de consumo.
 - **Selo**: é local ao navegador (ou ao perfil, com backend). Não há ranking, cronômetro nem multijogador.
 - **Abertura e fechamento do quiz**: a restauração de controles e foco tem teste automático da regra; o fluxo completo na página só foi conferido no navegador.
 - **Conteúdo**: as questões dependem do texto das fichas. Uma revisão acadêmica final dos roteiros e das questões continua pendente.

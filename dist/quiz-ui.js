@@ -53,6 +53,7 @@ export function createQuizUI(deps) {
     const key = scope === 'all' ? 'geral' : 'sala-' + roomId;
     const progress = deps.save(key, quiz.score, quiz.total);
     lastResult = progress?.quizResults?.[key] || null;
+    deps.onFinished?.(quiz.questions, quiz.answers, scope, roomId);
   }
 
   function choose(i, ev) {

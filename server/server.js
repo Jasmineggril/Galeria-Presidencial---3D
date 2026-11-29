@@ -14,6 +14,8 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
+// Mesmas regras da carteira usadas pelo site: preço e recompensas vêm do servidor.
+import { normalizeWallet, claimReward, purchase, holdItem } from '../dist/wallet.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -318,13 +320,46 @@ const server = http.createServer(async (req, res) => {
       const s = getSession(data, tokenFromReq(req));
       if (!s) { sendJson(req, res, 401, { ok: false, message: 'Não autenticado.' }); return; }
       const body = await parseBody(req);
+      const incoming = { ...(body.progress || body) };
+      // A carteira nunca é aceita do cliente: só muda pelas rotas /wallet.
+      delete incoming.wallet;
       await withWriteLock(async () => {
         const fresh = readData();
         fresh.progress = fresh.progress || {};
-        fresh.progress[s.userId] = body.progress || body;
+        fresh.progress[s.userId] = incoming;
         writeData(fresh);
       });
       sendJson(req, res, 200, { ok: true });
+      return;
+    }
+
+    // Carteira educativa (virtual): saldo, recompensas e compras validados aqui,
+    // dentro da trava de escrita (operação atômica por arquivo).
+    if (pathName.startsWith('/wallet')) {
+      const s = getSession(data, tokenFromReq(req));
+      if (!s) { sendJson(req, res, 401, { ok: false, message: 'Não autenticado.' }); return; }
+      if (pathName === '/wallet' && req.method === 'GET') {
+        sendJson(req, res, 200, { ok: true, wallet: normalizeWallet((data.wallets || {})[s.userId]) });
+        return;
+      }
+      const routes = {
+        '/wallet/reward': (w, b) => claimReward(w, String(b.rewardId || '')),
+        '/wallet/purchase': (w, b) => purchase(w, { itemId: String(b.itemId || ''), quantity: Number(b.quantity ?? 1), requestId: String(b.requestId || '') }),
+        '/wallet/hold': (w, b) => ({ ok: true, wallet: holdItem(w, b.itemId ? String(b.itemId) : null) })
+      };
+      const run = routes[pathName];
+      if (!run || req.method !== 'POST') { sendJson(req, res, 404, { ok: false, message: 'Rota não encontrada.' }); return; }
+      if (!checkRateLimit('wallet:' + s.userId, 120, 60000)) { sendJson(req, res, 429, { ok: false, message: 'Muitas operações. Aguarde um instante.' }); return; }
+      const body = await parseBody(req);
+      let result;
+      await withWriteLock(async () => {
+        const fresh = readData();
+        fresh.wallets = fresh.wallets || {};
+        result = run(normalizeWallet(fresh.wallets[s.userId]), body || {});
+        if (result.ok) { fresh.wallets[s.userId] = result.wallet; writeData(fresh); }
+      });
+      const status = result.ok || result.reason === 'duplicate' ? 200 : result.reason === 'insufficient' ? 409 : 400;
+      sendJson(req, res, status, { ok: result.ok, reason: result.reason || null, wallet: result.wallet, receipt: result.receipt || null, amount: result.amount || 0 });
       return;
     }
 
