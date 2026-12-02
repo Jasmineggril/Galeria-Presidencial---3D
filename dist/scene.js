@@ -502,7 +502,7 @@ function promptFor(near) {
   if (near.type === 'bench') return {text: 'Banco', action: 'Sentar'};
   if (near.type === 'station') { const p = members[near.index]; return {text: p.name + ' · ' + p.years, action: 'Conhecer presidente'}; }
   if (near.type === 'quiz') return {text: 'Quiz desta sala · ' + (roomInfo?.name || '') + ' · ' + (roomInfo?.years || ''), action: 'Iniciar quiz'};
-  if (near.type === 'canteen') { const p = periodByRoom(layout.roomId), c = currencyById(p?.currency); return {text: 'Cantina da época · ' + (p?.refLabel || '') + ' · ' + (c ? c.name + ' (' + c.symbol + ')' : ''), action: 'Ver cardápio da época'}; }
+  if (near.type === 'canteen') { const p = periodByRoom(layout.roomId), c = currencyById(p?.currency); return {text: 'Cantina da época · ' + (p?.refLabel || '') + ' · ' + (c ? c.name + ' · ' + c.symbol : ''), action: 'Ver cardápio da época'}; }
   const door = layout.doors.find(d => d.id === near.id);
   const open = state.open.has(door.id);
   return {

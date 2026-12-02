@@ -60,7 +60,7 @@ export function createCanteenUI(deps) {
     money.lastChild.setAttribute('aria-label', spokenMoney(cur.id, balance));
     wal.append(money);
     const curBox = el('p', undefined, 'canteen-currency');
-    curBox.append(el('strong', cur.name + ' (' + cur.symbol + ')'), document.createTextNode(' · data de referência ' + period.refLabel + ' · circulou ' + (cur.start ? 'de ' + fmtDate(cur.start) : 'até') + (cur.start ? ' a ' + (cur.end ? fmtDate(cur.end) : 'hoje') : ' ' + fmtDate(cur.end)) + '. ' + (cur.note || '') + (cur.conversion ? ' Conversão oficial: ' + cur.conversion + '.' : '')));
+    curBox.append(el('strong', cur.name + ' · ' + cur.symbol), document.createTextNode(' · data de referência ' + period.refLabel + ' · circulou ' + (cur.start ? 'de ' + fmtDate(cur.start) : 'até') + (cur.start ? ' a ' + (cur.end ? fmtDate(cur.end) : 'hoje') : ' ' + fmtDate(cur.end)) + '. ' + (cur.note || '') + (cur.conversion ? ' Conversão oficial: ' + cur.conversion + '.' : '')));
     wal.append(curBox, el('p', VIRTUAL_MONEY_NOTICE + ' Cada cantina tem saldo próprio, na moeda da sua data: não há conversão entre moedas.', 'canteen-virtual'));
     $('canteen-storage').textContent = walletMode() === 'conta' ? 'Conta conectada: saldo, recompensas e compras são validados e guardados pelo servidor.' : 'Modo convidado: a carteira fica salva somente neste dispositivo e pode ser apagada ao limpar os dados do navegador.';
     drawMenu(wallet, cur, balance);

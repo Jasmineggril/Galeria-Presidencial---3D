@@ -366,3 +366,14 @@ dialog,dialog.detail-dialog,dialog.avatar-dialog,dialog.account-dialog,dialog.in
 .canteen-confirm .canteen-virtual{color:#5d4b2c;font-size:13px}
 .canteen-actions .secondary,.canteen-price .secondary{background:#e7e2d7;color:var(--ink);border:1px solid #cfc7b4;font:600 13px Arial,sans-serif}
 .canteen-price .secondary:disabled{opacity:1;color:#7d3a31;background:#f1e5df;border-color:#d9b8ae}
+/* ===== Contraste mínimo de 4,5:1 para texto (auditoria axe-core) =====
+   O latão claro continua nos detalhes decorativos; em texto sobre fundo claro usa-se um tom mais escuro. */
+:root{--gold-text:#7a5d2e;--muted-text:#5b5d4f}
+.card-num,.detail-years{color:var(--gold-text)}
+.card-num{font-size:11px}
+.disclaimer,#audio-status,.fallback-copy .disclaimer{color:var(--muted-text)!important}
+.room-button.active b{color:#e6cf9c}
+.room-button small,.room-button.active small{color:#cdd6cb}
+.route-hint{color:#4d4029}
+.route li{color:#4d4029}
+.route li.done{color:#2f2716}

@@ -4,12 +4,13 @@
 
 Explore seis salas históricas, conheça os presidentes por meio de bustos tridimensionais, ouça narrações educativas, responda aos quizzes de cada sala e descubra, nas cantinas dos corredores, hábitos alimentares e moedas de cada época.
 
-🌐 [Visitar o museu](https://galeriapresidencial3d.vercel.app/)  
+🌐 [Visitar o museu (Vercel)](https://galeriapresidencial3d.vercel.app/)  
+🌐 [Endereço alternativo (GitHub Pages)](https://jasmineggril.github.io/Galeria-Presidencial---3D/)  
 💻 [Repositório do projeto](https://github.com/Jasmineggril/Galeria-Presidencial---3D)
 
 > Projeto acadêmico em desenvolvimento. Os bustos são representações estilizadas e provisórias, sem fidelidade facial garantida.
 
-Versão do pacote: 0.13.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
+Versão do pacote: 0.13.1. A pasta `dist/` é publicada sem etapa de build, em dois endereços. Veja [Publicação](#-publicação).
 
 ## 🎯 Objetivo
 
@@ -218,8 +219,8 @@ A publicação estática do frontend não ativa automaticamente esses serviços.
 
 | Sala | Período | Registros | Cantina: data de referência | Moeda da cantina |
 |---|---|---:|---|---|
-| 1 | República da Espada (1889–1894) | 2 | 24/02/1891 | Real, plural réis (ex.: 2$000) |
-| 2 | República Oligárquica (1894–1930) | 11 | 07/09/1922 | Real, plural réis |
+| 1 | República da Espada (1889–1894) | 2 | 24/02/1891 | Réis, plural de real (ex.: 2$000) |
+| 2 | República Oligárquica (1894–1930) | 11 | 07/09/1922 | Réis, plural de real |
 | 3 | Era Vargas e transição (1930–1946) | 2 | junho de 1944 | Cruzeiro (Cr$), desde 01/11/1942 |
 | 4 | República de 1946 (1946–1964) | 8 | 21/04/1960 | Cruzeiro (Cr$) |
 | 5 | Ditadura militar (1964–1985) | 5 | junho de 1968 | Cruzeiro Novo (NCr$) |
@@ -303,6 +304,22 @@ Também é possível usar `iniciar.sh` (Linux e macOS) ou `iniciar_windows.bat` 
 Não abrir `index.html` diretamente com `file://`, pois a aplicação utiliza módulos JavaScript e carregamento de arquivos por HTTP.
 
 O frontend utiliza dependências distribuídas no projeto e não exige `npm install`.
+
+## 🌍 Publicação
+
+O site é estático: os dois endereços servem a pasta `dist/` da branch `main`.
+
+| Endereço | Como atualiza |
+|---|---|
+| [galeriapresidencial3d.vercel.app](https://galeriapresidencial3d.vercel.app/) | Integração do Vercel com o GitHub, a cada envio para `main` |
+| [jasmineggril.github.io/Galeria-Presidencial---3D](https://jasmineggril.github.io/Galeria-Presidencial---3D/) | Workflow `.github/workflows/deploy-pages.yml` (GitHub Actions), a cada envio para `main` |
+
+**Atenção ao Vercel.** No plano pessoal, o Vercel só publica sozinho os commits feitos pela conta dona do projeto (Jasmineggril).
+- Um merge feito por outra conta, como a usada pelo Claude, não é publicado automaticamente.
+- O fluxo recomendado: as mudanças chegam por pull request e a dona do projeto faz o merge pelo botão **Merge pull request** do GitHub.
+- Se algum commit ficar sem publicação, use **Deployments → Create Deployment** no painel do Vercel e escolha a branch `main`.
+
+O GitHub Pages publica qualquer commit da `main`. Ele exige que **Settings → Pages → Source** esteja em **GitHub Actions**.
 
 ## 🔌 Backend opcional
 
@@ -439,6 +456,10 @@ O suporte depende do navegador e do dispositivo.
 - Elevador como alternativa à escada, com a mesma informação histórica.
 - Salas reconhecíveis por texto e numeral, não só por cor.
 - Ajustes de qualidade gráfica.
+
+- **Auditoria automática** com axe-core 4.10.2, em 02/12/2026: nenhuma falha na página (computador, celular e com a cena 3D) nem nas janelas de ficha, quiz, cantina, personagem, conta e fontes.
+  - Os textos em dourado e cinza foram escurecidos para atingir contraste mínimo de 4,5:1; o latão claro continua nos detalhes decorativos.
+  - Uma auditoria automática não substitui a avaliação com pessoas que usam leitores de tela e outras tecnologias assistivas.
 
 Esses recursos não equivalem a uma certificação de conformidade. A acessibilidade precisa de avaliação contínua.
 

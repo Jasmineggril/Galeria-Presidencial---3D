@@ -49,7 +49,7 @@ export const SOURCES = {
 // Linha do tempo monetária (Banco Central; Senado como apoio). Datas no formato ISO.
 // `minor`: quantas unidades inteiras formam 1 unidade de exibição (réis: 1; com centavos: 100).
 export const CURRENCIES = [
-  {id: 'reis', name: 'Real (plural réis)', symbol: 'Rs', start: null, end: '1942-10-31', minor: 1, unitName: 'réis',
+  {id: 'reis', name: 'Réis (plural de real)', symbol: 'Rs', start: null, end: '1942-10-31', minor: 1, unitName: 'réis',
    format: 'reis', note: 'Os valores eram escritos com o cifrão separando milhares (1$000 = mil-réis) e dois-pontos para contos (4:750$400).', sources: ['bcbReformas', 'senadoMoedas']},
   {id: 'cruzeiro-1942', name: 'Cruzeiro', symbol: 'Cr$', start: '1942-11-01', end: '1967-02-12', minor: 100, unitName: 'cruzeiros',
    conversion: '1.000 réis = Cr$ 1,00 (Decreto-Lei 4.791/1942)', note: 'O centavo foi abolido em 12/02/1964 (Lei 4.511/1964); a partir daí os valores eram escritos sem centavos.', sources: ['bcbReformas', 'senadoMoedas']},

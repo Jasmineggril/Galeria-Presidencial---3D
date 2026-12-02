@@ -1,6 +1,6 @@
 {
   "name": "galeria-presidencial-undf",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "private": true,
   "type": "module",
   "description": "Museu da República com 36 presidentes, seis salas, narração e A-Frame",
