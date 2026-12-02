@@ -56,3 +56,47 @@ export function stepVelocity(vel, desired, dt, { accel = 11, decel = 15 } = {}) 
   if (d <= max) return { x: desired.x, z: desired.z };
   return { x: vel.x + dx / d * max, z: vel.z + dz / d * max };
 }
+
+/** Teclas de interação: E, Espaço e Enter acionam a mesma ação do botão. */
+export const INTERACT_CODES = ['KeyE', 'Space', 'Enter', 'NumpadEnter'];
+const NATIVE_CONTROLS = ['button', 'a', 'summary', 'select', 'textarea', 'input', 'label', 'option', 'video', 'audio'];
+
+/** Verdadeiro para elementos com comportamento nativo de teclado (botões, links, campos). */
+export function isNativeControl(target) {
+  if (!target || !target.tagName) return false;
+  const tag = target.tagName.toLowerCase();
+  if (NATIVE_CONTROLS.includes(tag)) return true;
+  const role = target.getAttribute?.('role');
+  return !!role && ['button', 'link', 'tab', 'checkbox', 'radio', 'slider', 'menuitem', 'option', 'switch'].includes(role) || !!target.isContentEditable;
+}
+
+/**
+ * Decide o que fazer com uma tecla de interação.
+ * - `interact`: aciona uma única interação (nunca na repetição automática).
+ * - `preventDefault`: só quando o controle do jogo está ativo e o foco está na
+ *   sala (ou na página), para o Espaço não rolar a página.
+ * Espaço e Enter sobre botões, links e campos ficam com o navegador, evitando
+ * acionamento duplicado; o mesmo vale enquanto há diálogo aberto ou digitação.
+ */
+export function interactionKeyAction(e, { enabled = false, blocked = false, sceneFocused = false } = {}) {
+  const none = { interact: false, preventDefault: false };
+  if (!e || !INTERACT_CODES.includes(e.code)) return none;
+  if (e.altKey || e.ctrlKey || e.metaKey) return none;
+  if (blocked || !enabled || isTypingTarget(e.target)) return none;
+  const isLetter = e.code === 'KeyE';
+  if (!isLetter && (!sceneFocused || isNativeControl(e.target))) return none;
+  // E não tem ação nativa em botões: o atalho funciona com qualquer foco fora de campos.
+  return { interact: !e.repeat, preventDefault: true };
+}
+
+/**
+ * Depois de fechar uma janela (ficha, quiz, menu): retoma os controles e devolve
+ * o foco à sala só quando a visita está ativa, nenhuma outra janela continua
+ * aberta e não há troca de sala em andamento. Fora da visita, o foco volta ao
+ * elemento que abriu a janela.
+ */
+export function afterDialogClose({ entered = false, dialogOpen = false, travelling = false, openerConnected = false } = {}) {
+  if (dialogOpen) return { resume: false, focus: null };
+  if (entered) return travelling ? { resume: false, focus: null } : { resume: true, focus: 'scene' };
+  return { resume: false, focus: openerConnected ? 'opener' : null };
+}

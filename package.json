@@ -1,12 +1,12 @@
 {
   "name": "galeria-presidencial-undf",
-  "version": "0.10.0",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "description": "Museu da República com 36 presidentes, seis salas, narração e A-Frame",
   "scripts": {
     "test": "node --test",
-    "check": "node --check dist/museum.js && node --check dist/scene.js && node --check dist/catalog.js && node --check dist/narrator.js && node --check dist/recorded-narrator.js && node --check dist/talking-bust.js && node --check dist/bustos-referencias/bustos.js && node --check dist/avatar.js && node --check dist/account.js && node --check dist/progress.js && node --check dist/admin.js && node --check dist/world.js && node --check dist/camera-rig.js && node --check dist/input.js && node --check dist/avatar-model.js && node --check dist/bust-sculpt.js && node --check dist/forms.js && node --check dist/gamepad.js && node --check server/server.js && node --test",
+    "check": "node --check dist/museum.js && node --check dist/scene.js && node --check dist/catalog.js && node --check dist/narrator.js && node --check dist/recorded-narrator.js && node --check dist/talking-bust.js && node --check dist/bustos-referencias/bustos.js && node --check dist/avatar.js && node --check dist/account.js && node --check dist/progress.js && node --check dist/admin.js && node --check dist/world.js && node --check dist/camera-rig.js && node --check dist/input.js && node --check dist/avatar-model.js && node --check dist/bust-sculpt.js && node --check dist/forms.js && node --check dist/gamepad.js && node --check dist/quiz-bank.js && node --check dist/quiz-ui.js && node --check dist/history-data.js && node --check dist/wallet.js && node --check dist/wallet-store.js && node --check dist/canteen-ui.js && node --check server/server.js && node --test",
     "backend": "node server/server.js"
   }
 }

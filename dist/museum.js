@@ -1,19 +1,24 @@
 import {TalkingBustView} from './talking-bust.js';
 import {DATA_SOURCES} from './public-data.js';
-import {CATALOG,ROOMS,SPECIALS,ROOM_QUESTIONS,GENERAL_QUESTIONS} from './catalog.js';
+import {CATALOG,ROOMS,SPECIALS} from './catalog.js';
+import {createQuizUI} from './quiz-ui.js';
+import {createCanteenUI} from './canteen-ui.js';
+import {reward,loadWallet} from './wallet-store.js';
+import {rewardFor,formatMoney} from './wallet.js';
+import {periodByRoom,currencyById,transitionText,menuItem} from './history-data.js';
 import {TEAM} from './content.js';
 import {registerCatalogBusts} from './catalog-busts.js';
 import {getBustReference} from './bustos-referencias/bustos.js';
 import {AudioGuide} from './recorded-narrator.js';
-import {createQuiz} from './model.js';
 import {AVATAR_OPTIONS,loadAvatar,saveAvatar,clearAvatar,normalizeAvatar,renderAvatarPreview,avatarSummary} from './avatar.js';
 import {buildAvatar} from './avatar-model.js';
 import {createSculptedBust,REVIEWED_BUSTS} from './bust-sculpt.js';
-import {markVisited,saveQuizResult,loadProgress,saveProgress,loadRemoteProgress} from './progress.js';
+import {markVisited,saveQuizResult,loadProgress,saveProgress,loadRemoteProgress,quizBadge} from './progress.js';
 import {isGuestMode,currentAccountLabel,signUp,signIn,signOut,requestPasswordReset,loadSession,backendConfig} from './account.js';
 import {validateSignIn,validateSignUp,validateEmail} from './forms.js';
 import {CAMERA_LABELS,nextMode} from './camera-rig.js';
-import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState,lookBy,zoomCamera} from './scene.js';
+import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState,lookBy,zoomCamera,setHeldItem} from './scene.js';
+import {afterDialogClose} from './input.js';
 import {readGamepad,newlyPressed,menuDirection,nextFocusIndex,shouldRepeat} from './gamepad.js';
 
 const $=id=>document.getElementById(id);const progressState=loadProgress();const visited=new Set(progressState.visited||[]);
@@ -21,8 +26,8 @@ const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set
 const reducedMotion=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 let recordings={};let detailAvatar=null,bustReferenceRequest=0;let currentAvatar=loadAvatar();let savedAvatar=currentAvatar;
 const recordingsReady=fetch('assets/audio/manifest.json').then(r=>{if(!r.ok)throw Error('Manifest unavailable');return r.json();}).then(d=>{recordings=d.recordings||{};renderCollection();}).catch(()=>{});
-let detailRequest=0;
-let activeRoom=1,ready=false,entered=false,current=null,viewIndex=-1,toastTimer,loadTimeout,quiz=createQuiz(GENERAL_QUESTIONS),quizLabel='Revisão geral',travelling=false;
+let detailRequest=0,resumeQuizAfterDetail=false;
+let activeRoom=1,ready=false,entered=false,current=null,viewIndex=-1,toastTimer,loadTimeout,travelling=false;
 const find=id=>CATALOG.find(p=>p.id===id),room=id=>ROOMS.find(r=>r.id===id),normalize=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const pad2=n=>String(n).padStart(2,'0');
@@ -117,15 +122,16 @@ async function submitWith(form,run){const btn=form.querySelector('button[type=su
 $('signin-form').onsubmit=async e=>{e.preventDefault();const f=e.target,data={email:f.email.value,password:f.password.value};if(!showErrors(f,validateSignIn(data)))return;const r=await submitWith(f,async()=>{const res=await signIn(data);return res.ok?{ok:true,message:'Login realizado. Bem-vindo de volta!'}:res;});if(r.ok){await syncAfterLogin();setTimeout(()=>openAccount('profile'),600);}};
 $('signup-form').onsubmit=async e=>{e.preventDefault();const f=e.target,data={name:f.name.value.trim(),email:f.email.value,password:f.password.value};if(!showErrors(f,validateSignUp(data)))return;const r=await submitWith(f,async()=>{const res=await signUp(data);return res.ok?{ok:true,message:'Conta criada e conectada.'}:res;});if(r.ok){await syncAfterLogin();setTimeout(()=>openAccount('profile'),600);}};
 $('recover-form').onsubmit=async e=>{e.preventDefault();const f=e.target,data={email:f.email.value};const err=validateEmail(data.email);if(!showErrors(f,err?{email:err}:{}))return;await submitWith(f,()=>requestPasswordReset(data.email));};
-$('account-signout').onclick=async()=>{await signOut();$('profile-status').textContent='Sessão encerrada. A visita continua como convidado.';setTimeout(()=>openAccount('guest'),700);};
+$('account-signout').onclick=async()=>{await signOut();reloadVisited();$('profile-status').textContent='Sessão encerrada. A visita continua como convidado.';setTimeout(()=>openAccount('guest'),700);};
 $('guest-continue').onclick=()=>{$('account-dialog').close();if(ready)startVisit(!entered);};
 $('guest-avatar').onclick=()=>openAvatar();$('profile-avatar-edit').onclick=()=>openAvatar();
-async function syncAfterLogin(){const remote=await loadRemoteProgress();if(remote?.avatar){savedAvatar=saveAvatar(remote.avatar);applyVisitorAvatar(savedAvatar);}if(remote?.visited)remote.visited.forEach(v=>visited.add(v));progress();}
+function reloadVisited(){visited.clear();(loadProgress().visited||[]).forEach(v=>visited.add(v));progress();renderRooms();}
+async function syncAfterLogin(){reloadVisited();const remote=await loadRemoteProgress();if(remote?.avatar){savedAvatar=saveAvatar(remote.avatar);applyVisitorAvatar(savedAvatar);}if(remote?.visited)remote.visited.forEach(v=>visited.add(v));progress();}
 
-function openDialog(d){document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==d)x.close();});setMovement(false);setJoystick(0,0);if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});d._cleaned=false;if(!d.open)d.showModal();}
+function openDialog(d){if(!document.querySelector('dialog[open]'))d._opener=document.activeElement;document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==d)x.close();});setMovement(false);setJoystick(0,0);if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});d._cleaned=false;if(!d.open)d.showModal();}
 // A limpeza roda uma única vez por fechamento: pelo evento `close` e também logo após
 // close()/Esc, pois alguns navegadores só disparam `close` quando a página é desenhada.
-for(const d of document.querySelectorAll('dialog')){const nativeClose=d.close.bind(d);const cleanup=()=>{if(d._cleaned||d.open)return;d._cleaned=true;afterClose(d);};d.close=v=>{nativeClose(v);cleanup();};d.querySelector('[data-close]').onclick=()=>d.close();d.addEventListener('close',cleanup);d.addEventListener('cancel',()=>setTimeout(cleanup,0));d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}});}
+for(const d of document.querySelectorAll('dialog')){const nativeClose=d.close.bind(d);const cleanup=()=>{if(d._cleaned||d.open)return;d._cleaned=true;afterClose(d);};d.close=v=>{nativeClose(v);cleanup();};d.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>d.close());d.addEventListener('close',cleanup);d.addEventListener('cancel',()=>setTimeout(cleanup,0));d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}});}
 /* Busto 3D dentro da ficha: gira na frente de quem lê, com os botões ou arrastando. */
 let bustViewer=null;
 function turnBust(p,delta){bustViewer?.rotateBy(delta);if(p.room===activeRoom&&ready)rotateBust(p.id,delta);}
@@ -158,7 +164,7 @@ function openBustViewer(p){
  resize();
 }
 function closeBustViewer(){bustViewer?.dispose();bustViewer=null;}
-function afterClose(d){{if(d.id==='detail-dialog'){closeBustViewer();detailAvatar?.destroy();detailAvatar=null;narrator.stop();bustReferenceRequest++;bustReferenceDisplay.replaceChildren();bustReferencePanel.open=false;bustReferenceStatus.textContent='Abra esta área para carregar o conceito visual.';}if(d.id==='avatar-dialog')stopPreview();if(entered&&!document.querySelector('dialog[open]')&&!travelling){setMovement(true);$('scene-container').focus({preventScroll:true});}}}
+function afterClose(d){{if(d.id==='detail-dialog'){closeBustViewer();detailAvatar?.destroy();detailAvatar=null;narrator.stop();bustReferenceRequest++;bustReferenceDisplay.replaceChildren();bustReferencePanel.open=false;bustReferenceStatus.textContent='Abra esta área para carregar o conceito visual.';if(resumeQuizAfterDetail&&!document.querySelector('dialog[open]')){resumeQuizAfterDetail=false;quizUI.draw();openDialog($('quiz-dialog'));$('quiz-title').focus({preventScroll:true});d._opener=null;return;}}if(d.id==='avatar-dialog')stopPreview();const next=afterDialogClose({entered,dialogOpen:!!document.querySelector('dialog[open]'),travelling,openerConnected:!!d._opener?.isConnected});if(next.resume)setMovement(true);if(next.focus==='scene')$('scene-container').focus({preventScroll:true});else if(next.focus==='opener'){try{d._opener.focus({preventScroll:true});}catch{}}d._opener=null;}}
 const narrator=new AudioGuide({onChange:s=>{
  detailAvatar?.setState(s.state);
  $('narrate-pause').disabled=s.state!=='playing';$('narrate-play').disabled=['playing','loading'].includes(s.state);$('narrate-play').textContent=s.state==='paused'?'▶ Continuar':'▶ Ouvir minha história';
@@ -177,7 +183,7 @@ function renderRoute(zone){
  $('route-hint').textContent=hints[zone||'hall']||'';
 }
 function renderRooms(){
- $('rooms-list').replaceChildren();ROOMS.forEach(r=>{const b=el('button',undefined,'room-button'+(r.id===activeRoom?' active':''));b.setAttribute('aria-label','Sala '+r.id+' — '+r.title);b.setAttribute('aria-pressed',String(r.id===activeRoom));b.append(el('b',pad2(r.id)),el('strong',r.title),el('small',r.years));b.onclick=()=>changeRoom(r.id);$('rooms-list').append(b);});
+ $('rooms-list').replaceChildren();ROOMS.forEach(r=>{const b=el('button',undefined,'room-button'+(r.id===activeRoom?' active':''));b.setAttribute('aria-label','Sala '+r.id+' — '+r.title);b.setAttribute('aria-pressed',String(r.id===activeRoom));const badge=quizBadge(loadProgress().quizResults?.['sala-'+r.id]);b.append(el('b',pad2(r.id)),el('strong',r.title),el('small',r.years+(badge.mastered?' · ★ domínio':badge.completed?' · ✓ quiz feito':'')));if(badge.completed)b.setAttribute('aria-label','Sala '+r.id+' — '+r.title+(badge.mastered?'. Quiz: domínio do conteúdo':'. Quiz concluído'));b.onclick=()=>changeRoom(r.id);$('rooms-list').append(b);});
  const r=room(activeRoom);$('room-title').textContent=r.title;$('room-dates').textContent=r.years+' · '+members(activeRoom).length+' PRESIDENTES';$('room-description').textContent=r.description+(activeRoom===4?' A ficha de Vargas também aparece no filtro desta sala para contextualizar seu retorno em 1951.':activeRoom===5?' A ficha de Mazzilli também aparece no filtro desta sala pela interinidade de 1964.':'');$('room-label').textContent='SALA '+pad2(activeRoom);$('current-location').textContent=r.title;renderRoute('hall');
 }
 function changeRoom(id,filter=true,arrival='entry'){if(!room(id))return;detailRequest++;narrator.stop();document.querySelectorAll('dialog[open]').forEach(d=>d.close());activeRoom=id;viewIndex=-1;renderRooms();if(ready){switchRoom(members(id),{...room(id),name:room(id).title},{arrival});if(entered&&!travelling)setMovement(true);$('gallery-status').textContent='GALERIA 3D · SALA '+pad2(id);}if(filter){$('search').value='';$('room-filter').value=String(id);renderCollection();} }
@@ -185,14 +191,15 @@ async function travel({room:to,arrival,via}){
  if(travelling||!room(to))return;travelling=true;narrator.stop();setMovement(false);setJoystick(0,0);
  const r=room(to),veil=$('transition-veil');
  $('veil-kind').textContent=via==='elevator'?'ELEVADOR ACESSÍVEL':via==='stairs-up'?'SUBINDO A ESCADA':'DESCENDO PARA O PRÓXIMO NÍVEL';
- $('veil-title').textContent='Sala '+pad2(to)+' · '+r.title;$('veil-note').textContent=r.years+' · carregando a sala…';
+ $('veil-title').textContent='Sala '+pad2(to)+' · '+periodByRoom(to).numeral+' · '+r.title;$('veil-note').textContent=r.years+' · carregando a sala…';
+ {const from=room(activeRoom);$('veil-transition').textContent=from&&from.id!==to?(to>from.id?'Você está saindo de '+from.title+' e entrando em '+r.title+'. ':'Você está saindo de '+from.title+' e voltando a '+r.title+'. ')+transitionText(from.id,to):'';}
  veil.hidden=false;veil.classList.remove('out');
  await new Promise(res=>setTimeout(res,reducedMotion?60:420));
  changeRoom(to,true,arrival);
  await new Promise(res=>setTimeout(res,reducedMotion?60:380));
  veil.classList.add('out');setTimeout(()=>{veil.hidden=true;},reducedMotion?0:320);
  travelling=false;if(entered)setMovement(true);$('scene-container').focus({preventScroll:true});
- toast(arrival==='landing'?'Você voltou ao patamar da Sala '+pad2(to)+'. A escada sobe para o salão.':'Você chegou à Sala '+pad2(to)+' · '+r.title+'.');
+ toast((arrival==='landing'?'Você voltou ao patamar da Sala '+pad2(to)+'. A escada sobe para o salão.':'Você chegou à Sala '+pad2(to)+' · '+r.title+'.')+' '+currencyNotice(to));
 }
 function applyMode(mode){const m=setCameraMode(mode);store.set('gp.camera',m);document.querySelectorAll('[data-camera]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.camera===m)));$('camera-cycle').textContent=m==='first'?'1ª':m==='third'?'3ª':'ALTO';$('camera-cycle').setAttribute('aria-label','Câmera: '+CAMERA_LABELS[m]+'. Tocar para trocar');if(entered)toast('Câmera: '+CAMERA_LABELS[m]+(m==='iso'?' · clique no chão para caminhar':''));}
 document.querySelectorAll('[data-camera]').forEach(b=>b.onclick=()=>applyMode(b.dataset.camera));
@@ -201,6 +208,9 @@ let quality=store.get('gp.quality')||(matchMedia('(pointer: coarse)').matches?'b
 function applyQuality(q){quality=setQuality(q);store.set('gp.quality',quality);$('quality-button').textContent='Qualidade: '+quality;}
 $('quality-button').onclick=()=>applyQuality(quality==='alta'?'baixa':'alta');
 
+// Instrução de interação conforme o dispositivo em uso: teclado, toque ou controle.
+let lastAction='Interagir';
+function keyHint(action=lastAction){lastAction=action;const touchOnly=matchMedia('(pointer: coarse)').matches&&!matchMedia('(any-pointer: fine)').matches;$('interact-keys').textContent=document.documentElement.classList.contains('gamepad')?'A — '+action:touchOnly?'Toque em “'+action+'”':'Espaço / Enter — '+action;}
 function startVisit(tutorial=true){if(!ready){$('collection').scrollIntoView({behavior:'smooth'});return;}entered=true;$('entry-overlay').hidden=true;$('scene-tools').hidden=false;$('mobile-move').hidden=false;$('touch-controls').hidden=false;$('onboarding').hidden=!tutorial;setMovement(true);$('scene-container').focus({preventScroll:true});}
 function leaveToLobby(){narrator.stop();entered=false;setMovement(false);setJoystick(0,0);$('interact-prompt').hidden=true;$('touch-controls').hidden=true;$('mobile-move').hidden=true;$('scene-tools').hidden=true;$('onboarding').hidden=true;if(activeRoom!==1)changeRoom(1);else goHome();$('entry-overlay').hidden=false;$('enter-button').focus();}
 function finishTour(){info('Você concluiu o percurso.',root=>{root.append(el('p','Você percorreu as seis salas da República. Revise o que viu no quiz geral ou volte à entrada para recomeçar.'),el('p',visited.size+' de '+CATALOG.length+' fichas abertas nesta visita.'));const a=el('div',undefined,'narration-controls');const q=el('button','Revisão geral →','primary');q.onclick=()=>startQuiz('all');const back=el('button','Voltar à entrada do museu');back.onclick=()=>{$('info-dialog').close();travel({room:1,arrival:'entry',via:'elevator'});};a.append(q,back);root.append(a);});}
@@ -223,20 +233,28 @@ async function renderBustReference(p){
   console.error('Falha ao carregar referência visual 2D para '+p.id+':',error);
  }
 }
-async function openDetail(id){const request=++detailRequest;await recordingsReady;if(request!==detailRequest)return;const p=find(id);if(!p)return;current=p;visited.add(id);progress();markVisited(id);saveProgress({...loadProgress(),visited:[...visited]});narrator.stop();if(isXR()){if(activeRoom!==p.room)changeRoom(p.room,false);const m=members(p.room);showXRDetail(m.find(x=>x.id===id),m.findIndex(x=>x.id===id));return;}
+async function openDetail(id){const request=++detailRequest;await recordingsReady;if(request!==detailRequest)return;const p=find(id);if(!p)return;current=p;visited.add(id);creditRewards(['bust:'+id]);progress();markVisited(id);saveProgress({...loadProgress(),visited:[...visited]});narrator.stop();if(isXR()){if(activeRoom!==p.room)changeRoom(p.room,false);const m=members(p.room);showXRDetail(m.find(x=>x.id===id),m.findIndex(x=>x.id===id));return;}
  $('detail-image').src=p.image||'assets/studies/'+p.id+'.webp';$('detail-image').alt=p.image?'Retrato de '+p.name:'Prévia do busto estilizado provisório de '+p.name;$('detail-era').textContent=room(p.room).title;$('detail-name').textContent=p.name;$('detail-years').textContent=p.years;const credit=p.portraitCredit;$('portrait-credit').replaceChildren();if(credit){$('portrait-credit').append(document.createTextNode('Fotografia histórica: '+credit.artist+' · '+credit.license+' · '),link('Origem e licença ↗',credit.page));} $('comparison-image').src='assets/studies/'+p.id+'.webp';$('comparison-image').alt='Estudo 3D provisório de '+p.name+' para comparar com o retrato histórico';$('detail-facts').textContent=p.regime+' · '+p.accession;$('detail-summary').textContent=p.summary;if(p.id==='lula')$('detail-summary').append(document.createTextNode(' '),link('Ver Lula animado e ouvir a narração ↗','lula-piloto.html'));$('detail-milestone').textContent='Contexto e fontes';$('detail-context').textContent='O acervo reúne 36 presidentes individuais, incluindo interinos, sem contar substituições ocasionais em viagens. Retornos ao cargo estão reunidos na mesma ficha. As esculturas são estudos estilizados, sem fidelidade facial garantida.';$('detail-source').href=p.source;if(p.sourceAccessed)$('detail-source').title='Fonte consultada em '+p.sourceAccessed+'. '+ (p.sourceUse||'');$('detail-source').textContent='Consultar '+p.sourceName+' ↗';$('detail-index').textContent=(CATALOG.indexOf(p)+1)+' / '+CATALOG.length;
  $('observe-bust').onclick=()=>{$('detail-dialog').close();observe(p);};$('rotate-left').onclick=()=>turnBust(p,-30);$('rotate-right').onclick=()=>turnBust(p,30);$('reset-bust').onclick=()=>{bustViewer?.setAngle(0);if(p.room===activeRoom&&ready)resetBust(p.id);};
  bustReferenceHeading.textContent='Conceito visual de '+p.name;bustReferencePanel.open=false;
  detailAvatar?.destroy();detailAvatar=null;$('detail-avatar').hidden=p.id!=='lula';openDialog($('detail-dialog'));openBustViewer(p);{const rb=document.getElementById('bust-'+p.id);if(rb&&p.room===activeRoom)bustViewer?.setAngle(rb.getAttribute('rotation')?.y||0);}narrator.load(p.narration,recordings[p.id]);if(p.id==='lula')detailAvatar=new TalkingBustView($('detail-avatar'),{audio:()=>narrator.recorded.audio});$('detail-dialog').scrollTop=0;document.querySelector('.detail-copy').scrollTop=0;
 }
-function startQuiz(scope){narrator.stop();quizLabel=scope==='all'?'Revisão geral':'Sala '+activeRoom+' · '+room(activeRoom).title;quiz=createQuiz(scope==='all'?GENERAL_QUESTIONS:ROOM_QUESTIONS[activeRoom]);drawQuiz();if(!isXR())openDialog($('quiz-dialog'));}
-function drawQuiz(){if(isXR()){showXRQuiz(quiz,{answer:answerQuiz,next:nextQuiz,restart:()=>{quiz.reset();drawQuiz();}});return;}$('quiz-options').replaceChildren();$('quiz-feedback').textContent='';$('quiz-progress-bar').style.width=(quiz.index/quiz.total*100)+'%';
- if(quiz.complete){$('quiz-counter').textContent=quizLabel+' · REVISÃO CONCLUÍDA';$('quiz-title').textContent='A história continua além da sala.';$('quiz-options').append(el('div',quiz.score+' / '+quiz.total,'result-number'));$('quiz-feedback').textContent='Revisite as fichas e consulte as fontes para aprofundar o contexto.';$('quiz-next').disabled=false;$('quiz-next').textContent='Refazer o quiz';return;}
- const q=quiz.current;$('quiz-counter').textContent=quizLabel+' · QUESTÃO '+(quiz.index+1)+' DE '+quiz.total;$('quiz-title').textContent=q.question;q.options.forEach((o,i)=>{const b=el('button',undefined,'quiz-option');b.append(el('span',String.fromCharCode(65+i),'letter'),el('span',o));b.disabled=quiz.answered;if(quiz.answered){if(i===q.answer)b.classList.add('correct');else if(i===quiz.answers[quiz.index])b.classList.add('incorrect');}b.onclick=()=>answerQuiz(i);$('quiz-options').append(b);});if(quiz.answered)$('quiz-feedback').textContent=(quiz.answers[quiz.index]===q.answer?'Resposta correta. ':'Resposta incorreta. ')+q.explanation;$('quiz-next').disabled=!quiz.answered;$('quiz-next').textContent=quiz.index===quiz.total-1?'Ver resultado →':'Próxima pergunta →';
-}
-function answerQuiz(i){if(quiz.answer(i))drawQuiz();}function nextQuiz(){if(quiz.complete){saveQuizResult(quizLabel,quiz.score,quiz.total);quiz.reset();}else quiz.next();drawQuiz();}
+/* ---------------- quiz: interface em quiz-ui.js; perguntas e sorteio em quiz-bank.js */
+/* ---------------- carteira histórica: recompensas (uma vez por ação) */
+function moneyLine(room,amount){const p=periodByRoom(room);return formatMoney(p.currency,amount)+' na carteira da Sala '+pad2(room)+' ('+currencyById(p.currency).name+')';}
+async function creditRewards(ids){const gained={};for(const id of ids){const r=await reward(id);if(r.ok){const info=rewardFor(id);gained[info.room]=(gained[info.room]||0)+info.amount;}}const rooms=Object.keys(gained);if(rooms.length)toast('Crédito educativo: +'+rooms.map(r=>moneyLine(Number(r),gained[r])).join(' · +')+'. Valor virtual, sem valor real.');}
+function currencyNotice(id){const p=periodByRoom(id),c=currencyById(p.currency);return 'Cantina: '+c.name+' ('+c.symbol+'), data de referência '+p.refLabel+'.';}
+function quizStorageNote(){return loadSession()&&!isGuestMode()?'Resultado salvo no seu perfil e sincronizado com a conta.':'Modo convidado: o resultado fica salvo somente neste dispositivo e pode ser apagado ao limpar os dados do navegador.';}
+const quizUI=createQuizUI({room,find,openDialog,isXR,showXRQuiz,stopNarration:()=>narrator.stop(),storageNote:quizStorageNote,
+ save:(key,score,total)=>{const p=saveQuizResult(key,score,total);renderRooms();return p;},
+ onFinished:(questions,answers,scope,r)=>{const ids=questions.filter((q,i)=>answers[i]===q.answer).map(q=>'q:'+q.id);if(scope==='room')ids.unshift('quiz:sala-'+r);creditRewards(ids);},
+ openPanel:id=>{resumeQuizAfterDetail=true;openDetail(id);},
+ reviewContent:r=>{$('quiz-dialog').close();$('search').value='';$('room-filter').value=r?String(r):'all';renderCollection();$('collection').scrollIntoView({behavior:reducedMotion?'auto':'smooth'});},
+});
+const canteenUI=createCanteenUI({openDialog,room,toast,onHeld:(id,info)=>setHeldItem(info?.icon||null)});
+function startQuiz(scope){resumeQuizAfterDetail=false;quizUI.start(scope,activeRoom);}
 function info(title,build){narrator.stop();$('info-title').textContent=title;$('info-content').replaceChildren();build($('info-content'));openDialog($('info-dialog'));}
-function showAbout(){info('O projeto e a equipe',root=>{root.append(el('p','Museu virtual educativo desenvolvido em A-Frame e JavaScript para Projeto Aplicado V — Gestão e Produção, UnDF, 2026.2. Professora Cíntia da Costa Souza.'));const list=el('ul');TEAM.forEach(x=>list.append(el('li',x)));root.append(list,el('h3','Uma experiência em construção'),el('p','O acervo reúne 36 presidentes individuais, incluindo interinos, com corte histórico em 02/11/2026. Juntas e pessoas que não exerceram o cargo aparecem separadamente. Os bustos são estudos originais estilizados e provisórios (processo v2), gerados por geometria a partir de uma revisão visual grosseira das fotografias públicas; não são digitalizações nem reconstruções fiéis. Deodoro e Floriano foram o piloto com revisão mais detalhada.'),el('h3','Áudio e acessibilidade'),el('p','As narrações são dramatizações educativas: 19 gravadas no ElevenLabs com voz sintética e as demais pela síntese de voz do navegador. Não imitam vozes reais. Os roteiros permanecem disponíveis em texto. Todo o acervo pode ser consultado sem caminhar pela sala.'),el('h3','Como visitar'),el('p','WASD ou setas para caminhar, arraste para olhar, E para interagir e C para trocar a câmera (primeira pessoa, terceira pessoa ou visão elevada). No celular, use o joystick e o botão de interação. As salas se ligam por portas e escadas; há elevador acessível e acesso direto pelo menu. WebXR exige equipamento compatível e HTTPS; a validação em headset permanece pendente.'),el('p','Sem servidor configurado, a visita é de convidado: progresso, quiz e aparência ficam apenas neste navegador.'));});}
+function showAbout(){info('O projeto e a equipe',root=>{root.append(el('p','Museu virtual educativo desenvolvido em A-Frame e JavaScript para Projeto Aplicado V — Gestão e Produção, UnDF, 2026.2. Professora Cíntia da Costa Souza.'));const list=el('ul');TEAM.forEach(x=>list.append(el('li',x)));root.append(list,el('h3','Uma experiência em construção'),el('p','O acervo reúne 36 presidentes individuais, incluindo interinos, com corte histórico em 02/11/2026. Juntas e pessoas que não exerceram o cargo aparecem separadamente. Os bustos são estudos originais estilizados e provisórios (processo v2), gerados por geometria a partir de uma revisão visual grosseira das fotografias públicas; não são digitalizações nem reconstruções fiéis. Deodoro e Floriano foram o piloto com revisão mais detalhada.'),el('h3','Áudio e acessibilidade'),el('p','As narrações são dramatizações educativas: 19 gravadas no ElevenLabs com voz sintética e as demais pela síntese de voz do navegador. Não imitam vozes reais. Os roteiros permanecem disponíveis em texto. Todo o acervo pode ser consultado sem caminhar pela sala.'),el('h3','Como visitar'),el('p','WASD ou setas para caminhar, arraste para olhar, Espaço, Enter ou E para interagir com o objeto selecionado e C para trocar a câmera (primeira pessoa, terceira pessoa ou visão elevada). Cada sala tem um totem de quiz perto da entrada. No celular e no tablet, use o joystick e o botão de interação. As salas se ligam por portas e escadas; há elevador acessível e acesso direto pelo menu. WebXR exige equipamento compatível e HTTPS; a validação em headset permanece pendente.'),el('p','Sem servidor configurado, a visita é de convidado: progresso, quiz e aparência ficam apenas neste navegador.'));});}
 async function showSources(){info('Fontes e créditos',root=>{root.append(el('p','As fichas e dramatizações são sínteses educativas. A classificação separa período histórico, regime e forma de acesso ao cargo. Consulte as fontes originais. Revisão do acervo ampliado em 02/11/2026.'));root.append(el('h3','Dados públicos e referências'));DATA_SOURCES.forEach(s=>{const entry=el('p');entry.append(link(s.name,s.url),document.createTextNode(' · '+s.use));root.append(entry);});const list=el('ul');CATALOG.forEach(p=>{const li=el('li');li.append(link(p.name+' · '+p.sourceName,p.source));list.append(li);});root.append(list,el('h3','Bustos, personagem e ilustração'),el('p','Bustos v2 e personagem do visitante: geometria original gerada no próprio projeto, sem modelos ou texturas externas. Fotografias públicas serviram como referência de comparação para cabelo, pelos faciais, óculos, formato do rosto e traje; as proporções permanecem procedurais. Todas as 36 representações são provisórias e não têm fidelidade facial garantida. Os GLB e prévias da versão anterior continuam no pacote. A ilustração de pedestal é uma composição vetorial original, não um retrato histórico.'));fetch('assets/credits.json').then(r=>r.json()).then(credits=>{const heading=el('h3','36 retratos históricos com licença');root.append(heading);credits.forEach(c=>{const item=el('p',undefined,'credits-line');item.append(link(c.title,c.page),document.createTextNode(' · '+c.artist+' · '+c.license+'. '+c.changes));if(c.licenseUrl)item.append(link(' Licença',c.licenseUrl));root.append(item);});}).catch(()=>root.append(el('p','Créditos completos incluídos no arquivo assets/credits.json.')));root.append(el('h3','Tecnologia'),el('p','A-Frame 1.7.0 e Three.js, conforme licença MIT empacotada. Narrações ElevenLabs e síntese do navegador.'),link('Código-fonte, modelos e roteiros no GitHub ↗','https://github.com/Jasmineggril/Galeria-Presidencial---3D'));});}
 ROOMS.forEach(r=>{const option=el('option',r.title);option.value=r.id;$('room-filter').append(option);const t=el('button');t.append(el('b',r.years),el('span',r.title));t.onclick=()=>{changeRoom(r.id);document.querySelector('.museum-layout').scrollIntoView({behavior:'smooth'});};$('timeline-items').append(t);});
 SPECIALS.forEach(s=>{const a=el('article',undefined,'special-item');a.append(el('small',s.kind),el('h3',s.name),el('p',s.years),el('p',s.summary),link('Consultar a fonte ↗',s.source));$('special-grid').append(a);});
@@ -257,21 +275,21 @@ $('interact-button').onclick=()=>interact();$('interact-action').onclick=()=>int
 for(const [id,delta] of [['prev-view',-1],['next-view',1]])$(id).onclick=()=>{const m=members(activeRoom);viewIndex=(viewIndex+delta+m.length)%m.length;goTo(m[viewIndex].id);};
 $('narrate-play').onclick=()=>narrator.play();$('narrate-pause').onclick=()=>narrator.pause();$('narrate-restart').onclick=()=>narrator.restart();$('narrate-stop').onclick=()=>narrator.stop();$('dock-stop').onclick=()=>narrator.stop();$('narrate-volume').oninput=()=>narrator.setVolume(Number($('narrate-volume').value));
 $('next-panel').onclick=()=>openDetail(CATALOG[(CATALOG.indexOf(current)+1)%CATALOG.length].id);$('previous-panel').onclick=()=>openDetail(CATALOG[(CATALOG.indexOf(current)+CATALOG.length-1)%CATALOG.length].id);
-$('start-quiz').onclick=()=>startQuiz('room');$('general-quiz').onclick=()=>startQuiz('all');$('quiz-next').onclick=nextQuiz;$('quiz-back').onclick=()=>$('quiz-dialog').close();$('sources-button').onclick=showSources;$('footer-credits').onclick=showSources;$('about-button').onclick=showAbout;
+$('start-quiz').onclick=()=>startQuiz('room');$('open-canteen').onclick=()=>canteenUI.open(activeRoom);$('general-quiz').onclick=()=>startQuiz('all');$('quiz-next').onclick=()=>quizUI.next();$('quiz-back').onclick=()=>$('quiz-dialog').close();$('sources-button').onclick=showSources;$('footer-credits').onclick=showSources;$('about-button').onclick=showAbout;
 $('avatar-button').onclick=openAvatar;$('account-button').onclick=()=>openAccount();
 $('avatar-save').onclick=()=>{currentAvatar=saveAvatar(currentAvatar);savedAvatar=currentAvatar;const p=loadProgress();if(loadSession()&&!isGuestMode())saveProgress({...p,avatar:currentAvatar});applyVisitorAvatar(currentAvatar);toast(loadSession()&&!isGuestMode()?'Aparência salva e sincronizada com sua conta.':'Aparência salva neste navegador (modo convidado).');$('avatar-dialog').close();};
 $('avatar-reset').onclick=()=>{currentAvatar={...clearAvatar()};buildAvatarForm();refreshPreviewModel();toast('Aparência padrão restaurada. Salve para aplicar na sala.');};
-$('scene-container').tabIndex=0;$('scene-container').setAttribute('aria-label','Ambiente virtual do museu. Use WASD para caminhar, E para interagir e C para trocar a câmera.');
+$('scene-container').tabIndex=0;$('scene-container').setAttribute('aria-label','Ambiente virtual do museu. Use WASD ou as setas para caminhar, Espaço, Enter ou E para interagir com o objeto selecionado e C para trocar a câmera.');
 function failed(reason){clearTimeout(loadTimeout);$('scene-fallback').hidden=false;$('fallback-reason').textContent=reason;$('gallery-status').textContent='ACERVO ACESSÍVEL EM TEXTO';$('entry-overlay').hidden=true;}
 renderRooms();renderCollection();loadTimeout=setTimeout(()=>{if(!ready)failed('A sala 3D está demorando para carregar. Continue pelo acervo em texto.');},25000);
 const startMode=['first','third','iso'].includes(store.get('gp.camera'))?store.get('gp.camera'):'third';
 initializeScene({
- ready(){ready=true;clearTimeout(loadTimeout);$('scene-fallback').hidden=true;$('gallery-status').textContent='GALERIA 3D · SALA 01';$('enter-button').disabled=false;$('enter-button').textContent='Entrar no museu →';setMovement(false);applyMode(startMode);applyQuality(quality);},
- error:failed,detail:openDetail,quiz:()=>startQuiz('room'),travel,lobby:leaveToLobby,finish:finishTour,
+ ready(){ready=true;clearTimeout(loadTimeout);$('scene-fallback').hidden=true;$('gallery-status').textContent='GALERIA 3D · SALA 01';$('enter-button').disabled=false;$('enter-button').textContent='Entrar no museu →';{const held=loadWallet().held;if(held&&menuItem(held))setHeldItem(menuItem(held).info.icon);}setMovement(false);applyMode(startMode);applyQuality(quality);},
+ error:failed,detail:openDetail,quiz:()=>startQuiz('room'),canteen:()=>canteenUI.open(activeRoom),travel,lobby:leaveToLobby,finish:finishTour,
  nextMembers:id=>room(id)?members(id):[],
  narrate:p=>{current=find(p.id);narrator.load(current.narration,recordings[current.id]);narrator.play();},
  location:p=>{if(p&&p.zone){renderRoute(p.zone);return;}$('current-location').textContent=p?.name||room(activeRoom).title;},
- prompt:pr=>{const box=$('interact-prompt');if(!pr||!entered){box.hidden=true;$('interact-button').classList.remove('ready');return;}$('interact-text').textContent=pr.text;$('interact-label').textContent=pr.action;box.hidden=false;$('interact-button').classList.add('ready');},
+ prompt:pr=>{const box=$('interact-prompt');if(!pr||!entered){box.hidden=true;$('interact-button').classList.remove('ready');$('interact-button').textContent='Interagir';return;}$('interact-text').textContent=pr.text;$('interact-label').textContent=pr.action;$('interact-button').textContent=pr.action;$('interact-button').setAttribute('aria-label',pr.action+': '+pr.text);keyHint(pr.action);box.hidden=false;$('interact-button').classList.add('ready');},
  notice:toast,mode:m=>applyMode(m),
  xr:active=>{narrator.stop();if(active){document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('onboarding').hidden=true;}else if(entered)setMovement(true);}
 },members(1),{...room(1),name:room(1).title},{avatar:savedAvatar,mode:startMode,quality});
@@ -294,7 +312,7 @@ window.addEventListener('keydown',e=>{
  else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!typing&&t.type!=='range'&&t.getAttribute?.('role')!=='tab'&&t.tagName!=='CANVAS'){e.preventDefault();moveFocus(e.key==='ArrowRight'?'right':'left');}
 },true);
 let gpTimer=0,gpPrev=null,gpHeld={dir:null,since:0,last:null},gpAnnounced=false,gpLast=performance.now();
-function gamepadMode(){if(gpAnnounced)return;gpAnnounced=true;document.documentElement.classList.add('gamepad');document.querySelector('#interact-action kbd').textContent='A';toast('Controle conectado: analógicos andam e giram a câmera, A interage, B volta, Y troca a câmera, LB/RB peça anterior/seguinte.');}
+function gamepadMode(){if(gpAnnounced)return;gpAnnounced=true;document.documentElement.classList.add('gamepad');keyHint();toast('Controle conectado: analógicos andam e giram a câmera, A interage, B volta, Y troca a câmera, LB/RB peça anterior/seguinte.');}
 function pollGamepad(){
  const pads=[...(navigator.getGamepads?.()||[])].filter(p=>p&&p.connected);
  if(!pads.length){clearInterval(gpTimer);gpTimer=0;gpPrev=null;setJoystick(0,0);return;}

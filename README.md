@@ -1,100 +1,585 @@
-# Galeria Presidencial — Museu da República
+# 🏛️ Galeria Presidencial 3D
 
-Protótipo educativo em A-Frame 1.7.0 e JavaScript. Versão do pacote: 0.10.0.
-UnDF · Projeto Aplicado V — Gestão e Produção · 2026.2
-Professora Cíntia da Costa Souza.
-Equipe: Jasmine de Sá Araujo, Francisco Daniel Bento dos Santos e Estevão Souza Araújo.
+**Museu virtual educativo sobre os presidentes do Brasil.**
 
-Publicação: https://galeriapresidencial3d.vercel.app (cada envio para `main` é publicado pelo Vercel a partir de `dist/`).
+Explore seis salas históricas, conheça os presidentes por meio de bustos tridimensionais, ouça narrações educativas, responda aos quizzes de cada sala e descubra, nas cantinas dos corredores, hábitos alimentares e moedas de cada época.
 
-## Executar
+🌐 [Visitar o museu](https://galeriapresidencial3d.vercel.app/)  
+💻 [Repositório do projeto](https://github.com/Jasmineggril/Galeria-Presidencial---3D)
 
-Não abra o HTML diretamente com file://. Na pasta do projeto execute:
+> Projeto acadêmico em desenvolvimento. Os bustos são representações estilizadas e provisórias, sem fidelidade facial garantida.
 
-```sh
+Versão do pacote: 0.13.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
+
+## 🎯 Objetivo
+
+Apresentar a história da República brasileira por meio de uma experiência interativa que combina exploração de ambientes 3D, personagens personalizáveis, conteúdo histórico, narração e atividades educativas.
+
+O museu permite conhecer o acervo pela circulação nas salas ou pelo acesso direto às fichas, fontes, quizzes e cantinas, inclusive sem WebGL.
+
+**Público-alvo**: estudantes do ensino médio e do início da graduação, professores e o público em geral.
+
+## 🎓 Contexto acadêmico
+
+| Informação | Descrição |
+|---|---|
+| Instituição | Universidade do Distrito Federal — UnDF |
+| Curso | Engenharia de Software |
+| Disciplina | Projeto Aplicado V — Gestão e Produção |
+| Semestre | 2026.2 |
+| Professora | Cíntia da Costa Souza |
+
+### Equipe
+
+- Jasmine de Sá Araujo.
+- Francisco Daniel Bento dos Santos.
+- Estevão Souza Araújo.
+
+## 🛠️ Tecnologias
+
+| Tecnologia | Utilização |
+|---|---|
+| HTML5 | Estrutura da aplicação e interfaces |
+| CSS3 | Identidade visual, layouts e responsividade |
+| JavaScript com ES Modules | Interações, catálogo e lógica da aplicação (sem framework e sem build) |
+| A-Frame 1.7.0 | Construção e gerenciamento da experiência 3D (distribuído em `dist/vendor/`) |
+| Three.js (embutido no A-Frame) | Geometria, materiais, personagens e renderização |
+| WebGL | Renderização tridimensional no navegador |
+| WebXR | Recursos de realidade virtual em ambientes compatíveis |
+| Web Audio API | Análise sonora para animação aproximada |
+| Web Speech API | Narração alternativa pela voz do navegador |
+| Gamepad API | Controles de videogame |
+| ElevenLabs | Produção das gravações de narração (fora do site) |
+| GLB/glTF | Modelos tridimensionais da versão anterior dos bustos |
+| LocalStorage | Preferências, progresso, quizzes e carteira do convidado |
+| Node.js | Backend opcional e testes automatizados (`node:test`) |
+| Python | Servidor HTTP simples para desenvolvimento |
+| Vercel | Hospedagem do frontend |
+
+## ✨ Funcionalidades
+
+As funcionalidades estão separadas em três grupos:
+
+- **Implementado**: funciona na publicação.
+- **Demonstrativo ou provisório**: funciona, mas é protótipo ou tem conteúdo pendente.
+- **Depende de infraestrutura externa**: precisa de backend ou serviço configurado.
+
+### Acervo histórico — implementado
+
+- 36 registros individuais de presidentes, incluindo interinos.
+- Mandatos repetidos reunidos na mesma ficha.
+- Biografias, resumos e roteiros educativos.
+- Fotografias históricas com origem e créditos.
+- Fontes históricas relacionadas aos conteúdos.
+- Busca por nome e filtro por período.
+- Linha do tempo.
+- Área sobre transições, juntas e eleitos não empossados.
+
+O catálogo possui corte histórico em **2 de novembro de 2026**. Atualizações posteriores precisam de revisão documental.
+
+A contagem de pessoas adotada pelo projeto não equivale automaticamente à numeração oficial dos presidentes.
+
+### Museu tridimensional — implementado
+
+- Seis salas organizadas por períodos históricos.
+- Bustos em pedestais com identificação.
+- Portas, escadas com degraus e colisão, e passagens entre salas.
+- Elevador como alternativa de transição, com a mesma informação histórica da escada.
+- Colisões e áreas de circulação.
+- Bancos interativos.
+- Seleção de peças e abertura de fichas.
+- Carregamento da exposição por sala.
+- Totem **Quiz desta sala** e **cantina da época** em cada sala.
+
+As salas são carregadas progressivamente. As transições não representam seis ambientes completos renderizados simultaneamente.
+
+### Interação — implementado
+
+- **Espaço**, **Enter** e **E** fazem o mesmo que o botão de interação, o clique, o toque e o botão A do controle.
+- Um único alvo por vez é escolhido pela distância e pela direção do olhar, com desempate fixo. Objetos fora do alcance ou em outro nível não são acionados.
+- O alvo recebe destaque, e o aviso **SELECIONADO** mostra o nome e a ação. Exemplos: "Espaço / Enter — Conhecer presidente", "Abrir porta", "Iniciar quiz" e "Ver cardápio da época". No celular aparece "Toque em …".
+- Segurar a tecla não repete a ação.
+- As teclas não são capturadas enquanto se digita ou com uma janela aberta.
+- Espaço e Enter sobre botões e links mantêm o comportamento do navegador.
+- O Espaço só deixa de rolar a página durante a visita.
+- Abrir uma ficha, o quiz ou a cantina pausa a movimentação. Ao fechar, os controles e o foco voltam sem deixar teclas presas.
+
+### Avatar do visitante — implementado
+
+- Personalização de nome e aparência.
+- Escolha de pele, cabelo, roupas, calçados e acessórios.
+- Opções sem restrição por gênero.
+- Prévia tridimensional.
+- Personagem na cena utilizando a mesma montagem da prévia.
+- Animações de parado e caminhada.
+- Pode segurar o item comprado na cantina, em uma representação leve, sem animação de consumo.
+- Salvamento local para convidados.
+
+O avatar do visitante é diferente dos bustos presidenciais.
+
+### Câmeras — implementado
+
+- Primeira pessoa.
+- Terceira pessoa, sem atravessar paredes nem teto.
+- Visão elevada.
+- Ajuste de aproximação.
+- Caminhada até pontos selecionados na visão elevada.
+
+### Narração — implementado, com cobertura parcial
+
+- 19 gravações ElevenLabs cadastradas.
+- Síntese do navegador para os outros 17 presidentes.
+- Controles de reprodução, pausa, continuação, reinício e parada.
+- Controle de volume conforme suporte da plataforma.
+- Uma narração ativa por vez; ela é interrompida ao abrir o quiz.
+- Roteiro escrito disponível.
+
+> As falas são dramatizações educativas com voz sintética. Não são gravações originais nem imitações da voz dos presidentes.
+
+Sem marcações temporais reais, o sistema apresenta o roteiro completo. A animação de boca por intensidade sonora é aproximada e não equivale à sincronização de fonemas.
+
+### Quizzes — implementado
+
+- **Banco de 60 questões**, 10 por sala, em `dist/quiz-bank.js`. As 18 questões anteriores foram mantidas.
+- Cada questão tem:
+  - ID único, sala e período;
+  - tema;
+  - quatro alternativas e uma resposta correta;
+  - explicação educativa;
+  - fonte da ficha relacionada.
+- Os cinco temas são: presidentes e mandatos, acontecimentos, instituições, contexto social e transições.
+- Cada resposta se apoia em um trecho da ficha do presidente, conferido por teste automático.
+- O **quiz da sala** sorteia 5 questões; a **revisão geral** sorteia 12, sendo 2 de cada sala. Não há repetição e as alternativas são embaralhadas. Não há cronômetro.
+- Cada pergunta mostra "Pergunta X de Y". O fluxo é escolher, **confirmar**, ver a explicação e a fonte e só então avançar.
+- A resposta confirmada não muda, e cliques repetidos não somam pontos.
+- O resultado mostra:
+  - os acertos;
+  - o selo da sala ("quiz concluído" ou "domínio do conteúdo", a partir de 80%);
+  - os temas para revisar, com link para as fichas;
+  - os botões **Tentar novamente**, **Revisar conteúdo** e **Continuar visita**.
+- O quiz abre pelo totem da sala, pelo botão "Quiz desta sala" e pela "Revisão geral" do acervo. A tecla que abre o quiz não escolhe a primeira resposta.
+- O quiz em realidade virtual usa as mesmas perguntas e a mesma pontuação.
+
+### Cantinas históricas e carteira educativa
+
+**Implementado**:
+- Um balcão em cada sala, perto da entrada, fora das rotas e das passagens.
+- A cantina abre pelo balcão (clique, toque, Espaço ou Enter) ou pelo botão "Cantina desta sala", também sem WebGL.
+- Cada produto tem:
+  - desenho original, sem marcas nem embalagens;
+  - descrição e ingredientes;
+  - alergênicos conhecidos, com ressalva de que não há dados sobre preparo;
+  - contexto, região e tipo de apoio documental;
+  - fontes e preço.
+- A carteira tem um saldo virtual por sala, na moeda vigente na data de referência da cantina. Não há conversão entre moedas.
+- Recompensas valem uma vez por ação, também depois de recarregar a página:
+  - conhecer cada presidente da sala;
+  - concluir o quiz da sala;
+  - acertar cada pergunta pela primeira vez.
+- Compra:
+  1. Confirmação com produto, quantidade, preço e saldo depois.
+  2. Desconto único, mesmo com duplo clique.
+  3. Recibo educativo e item no inventário.
+  4. Compra sem saldo é bloqueada.
+- A linha do tempo monetária mostra as 9 moedas brasileiras, do réis ao Real, conferidas na página do Banco Central.
+
+> O dinheiro é exclusivamente virtual: sem compra com dinheiro real, conversão, saque, transferência, apostas ou recompensas aleatórias. Comprar ou acertar o quiz nunca é necessário para trocar de sala.
+
+**Demonstrativo**:
+- Todos os preços são fictícios. Cada produto mostra: "Valor ilustrativo para a atividade educativa; não representa preço histórico comprovado."
+- As fontes dos alimentos estão marcadas como "leitura completa pendente". Veja [Cantinas, moedas e passagens](#-cantinas-moedas-e-passagens).
+
+### Passagens entre salas — implementado
+
+- Placas da escada, do elevador e do patamar com o número, o numeral romano (I a VI), o nome e o período da sala de destino, além de setas de ida e volta.
+- Luz na cor da era de destino guiando o percurso.
+- Painel com "Você está saindo de [período] e entrando em [período]" e um texto curto da transição histórica, baseado nas fichas.
+- A escada, o elevador e o menu mostram a mesma informação na tela de transição. Não há penalidade por usar o elevador, e a tela respeita o movimento reduzido.
+
+### Conta e progresso
+
+**Implementado**:
+- Visita como convidado sem cadastro.
+- Aparência, progresso, resultados de quiz (último, melhor e tentativas) e carteira salvos neste navegador.
+- Cada conta conectada usa um registro separado do convidado, para que resultados de pessoas diferentes no mesmo navegador não se misturem.
+- Selo de quiz por sala na lista de salas.
+
+**Depende de infraestrutura externa**:
+- Cadastro, login e sincronização exigem backend configurado.
+- Com backend, a carteira é validada no servidor: o preço vem do cardápio do servidor, o mesmo pedido não desconta duas vezes e o envio do progresso não altera a carteira.
+
+**Demonstrativo**:
+- Área administrativa.
+- Interface de recuperação de senha, que só é oferecida quando o servidor declara envio de e-mail.
+
+A publicação estática do frontend não ativa automaticamente esses serviços.
+
+## 🗺️ Salas históricas
+
+| Sala | Período | Registros | Cantina: data de referência | Moeda da cantina |
+|---|---|---:|---|---|
+| 1 | República da Espada (1889–1894) | 2 | 24/02/1891 | Real, plural réis (ex.: 2$000) |
+| 2 | República Oligárquica (1894–1930) | 11 | 07/09/1922 | Real, plural réis |
+| 3 | Era Vargas e transição (1930–1946) | 2 | junho de 1944 | Cruzeiro (Cr$), desde 01/11/1942 |
+| 4 | República de 1946 (1946–1964) | 8 | 21/04/1960 | Cruzeiro (Cr$) |
+| 5 | Ditadura militar (1964–1985) | 5 | junho de 1968 | Cruzeiro Novo (NCr$) |
+| 6 | Nova República (1985–atualidade) | 8 | 01/07/1995 | Real (R$) |
+| **Total** | | **36** | | |
+
+Vargas e Mazzilli possuem relações com mais de um contexto histórico, sem duplicação de seus registros.
+
+Juntas governativas, eleitos não empossados e outros casos especiais são contextualizados separadamente.
+
+As seis salas não correspondem a seis moedas: só a Nova República passou por cinco (cruzeiro, cruzado, cruzado novo, cruzeiro real e Real).
+
+## 🥤 Cantinas, moedas e passagens
+
+| Sala | Bebidas | Doces | Fontes principais |
+|---|---|---|---|
+| 1 | café coado; chá de erva-mate (consumo no Sul) | doces de ovos; goiabada | Rev. História Comparada (UFRJ); Pesquisa FAPESP; Prefeitura de Curitiba; Algranti (2005); Mangut (UFRJ); Agência FAPESP |
+| 2 | café coado; refrigerante de guaraná (lançado em SP em 1921) | sorvete de frutas; cocada | Camargo (UNESP); verbete sobre o lançamento de 1921; Rev. Espaço Acadêmico (UEM); Monteleone; Fundaj |
+| 3 | café coado; refrigerante de guaraná | goiabada; cocada | as mesmas, por continuidade |
+| 4 | café coado; mate gelado de praia (Rio, anos 1950) | sorvete de frutas; cocada | Geografia em Atos (UNESP); Rio Memórias |
+| 5 | café coado; mate gelado; refrigerante de guaraná | pudim de leite condensado; goiabada | leite condensado fabricado no Brasil desde 1921 (O Povo) |
+| 6 | café coado; mate gelado; açaí em polpa (Rio, anos 1990) | brigadeiro; cocada | Guimarães (NAEA/UFPA, 1998); Aedos (UFRGS) |
+
+- **Moedas**: fonte é a página de reformas monetárias do Banco Central do Brasil e o glossário de unidades monetárias do Senado, ambos lidos na íntegra.
+- **Preços**: todos **ilustrativos**. Nenhum preço histórico foi documentado nesta versão.
+- **Apoio de cada produto**: indicado como "presença documentada", "ingrediente documentado; preparo sem data precisa" ou "tradição de longa data".
+- **Escolhas de conteúdo**:
+  - só bebidas sem álcool;
+  - nenhum presidente associado ao consumo de produtos;
+  - nenhum produto aparece antes da data em que a fonte o sustenta.
+- **Excluídos por falta de fonte**: o brigadeiro antes de 1995, porque a origem em 1945 é narrativa tradicional sem documentação firme, e a garapa em 1891, porque a única fonte encontrada é de 1944.
+
+**Pendências de revisão documental**:
+- **Fontes dos alimentos**: foram localizadas por busca e precisam de leitura completa.
+- **Guaraná**: conferir o anúncio de lançamento no Correio Paulistano de 18/08/1921, na Hemeroteca Digital.
+- **Erva-mate**: confirmar o consumo da bebida em 1891, não só a indústria ervateira.
+- **Pudim de leite condensado**: documentar a popularização da receita.
+- **Cruzeiro novo**: registrar a divergência sobre a equivalência (o Banco Central diz Cr$ 1.000; o Senado diz 100).
+- **Preços históricos**: procurá-los em anúncios da época antes de marcar algum como documentado.
+
+## 🚀 Executar localmente
+
+### Requisitos
+
+- Git para clonar o repositório.
+- Python 3 para servir o frontend.
+- Navegador com JavaScript.
+- WebGL para acessar a cena 3D; sem WebGL, o conteúdo em texto continua disponível.
+- Node.js 18 ou mais recente, com ES Modules, `fetch` e `node:test`, para backend e testes.
+
+### 1. Clonar
+
+```bash
+git clone https://github.com/Jasmineggril/Galeria-Presidencial---3D.git
+```
+
+```bash
+cd Galeria-Presidencial---3D
+```
+
+### 2. Iniciar o frontend
+
+```bash
 python -m http.server 8000 --directory dist
 ```
 
-Abra http://localhost:8000. Ou use iniciar_windows.bat/iniciar.sh. Não há dependências para visitar o aplicativo. Node.js é necessário somente para os testes (`npm test` ou `npm run check`) e para o backend opcional.
+Se o comando Python do sistema for `python3`:
 
-## O que há nesta versão
-
-- **Acervo**: 36 registros únicos de presidentes individuais, incluindo interinos; mandatos repetidos ficam na mesma ficha. Substituições ocasionais em viagens, membros de juntas e eleitos não empossados não são contados como presidentes adicionais.
-- **Seis salas conectadas por níveis**: Entrada → Sala 1 → descida → Sala 2 → … → Sala 6. No fundo de cada sala há uma porta com escada real (seis degraus, com colisão) até um patamar, onde a porta da sala seguinte é aberta por interação. Há elevador acessível (transição direta) ao lado da escada, porta de retorno à sala anterior (chega-se ao patamar e sobe-se a escada), menu de acesso direto às seis salas e botão ⌂ de volta à entrada. Só a sala atual é montada; a seguinte é preparada quando o visitante chega à escada. A troca entre salas é apresentada como carregamento ("Descendo para o próximo nível"), sem fingir uma escada contínua entre ambientes que não existem ao mesmo tempo.
-- **Identidade de museu**: verde-escuro, pedra creme e latão, luz quente sobre as peças, piso, paredes, portas e sinalização (sala, período, direção, mapa do percurso). Cada era tem detalhes próprios: pilastras (Espada), arcos e friso (Oligárquica), art déco (Vargas), faixa de azulejos geométrica (1946), concreto sóbrio e luz mais fria (Ditadura), painéis de vidro (Nova República).
-- **Estações**: cada presidente tem uma composição única — busto 3D como peça principal, pedestal de pedra com faixa de latão, placa com nome e período e anel de destaque ao se aproximar. A fotografia histórica, com créditos, fica na ficha. O conceito 2D gerado por IA fica em uma "área de desenvolvimento" recolhida na ficha, identificado como conceito 2D; não aparece na sala.
-- **Bustos v2** (`dist/bust-sculpt.js`): geometria procedural com formato de rosto, mandíbula, nariz, sobrancelha, orelhas, cabelo (penteado lateral, para trás, ondulado, calvície, bob), barba (cheia, em ponta, aparada, cavanhaque), bigodes, óculos e trajes (farda com dragonas e medalhas, colarinho de época com gravata-borboleta, terno, terno moderno, blazer). Bronze com reflexos de ambiente; malhas unidas por material para manter poucas chamadas de desenho. Os perfis vêm de revisão visual grosseira das fotografias públicas: são estilizados e provisórios, sem fidelidade facial garantida. Deodoro e Floriano (Sala 1) foram o piloto com revisão manual mais detalhada; os outros 34 usam o mesmo processo e aguardam revisão individual. Os GLB e prévias anteriores continuam em `dist/assets/busts/` e `dist/assets/studies/`.
-- **Personagem do visitante** (`dist/avatar-model.js`): estilo próprio, com cabeça, tronco, braços com cotovelo, pernas com joelho, pés, rosto, cabelo visível, roupas com formas distintas (blazer, camisa, moletom, vestido, casaco longo, macacão, camiseta), calçados, acessórios (óculos, chapéu, boné, cachecol, mochila, fones), animação parada e de caminhada e rotação na direção do movimento. Personalização de nome, tom de pele, penteado e cor, roupa e cor, calçado e acessório, sem restrição por gênero. A prévia 3D e o personagem da sala usam a mesma função de montagem.
-- **Três câmeras**: primeira pessoa (avatar oculto), terceira pessoa (sobre o ombro, sem atravessar paredes nem teto) e visão elevada (sala em corte, com clique no chão para caminhar até o ponto, contornando pedestais). A troca mantém a posição, zoom e inclinação são limitados e a câmera é independente do avatar.
-- **Narração**: 19 MP3 ElevenLabs (voz Paulo — Eleven v4, dramatização educativa) e síntese do navegador para os demais. Uma narração por vez; para ao fechar a ficha, trocar de presidente ou de sala.
-- **Quizzes**: três perguntas por sala e revisão geral com seis.
-- **Acesso sem caminhada**: busca, filtro, linha do tempo, fichas, fontes e quiz funcionam fora da sala 3D; há alternativa em texto sem WebGL.
-- **Conta e perfil**: tela com abas Convidado, Entrar, Criar conta, Recuperar senha e Perfil, com rótulos, validação, mostrar/ocultar senha, estado de carregamento e mensagens claras. Sem servidor configurado (caso da publicação no Vercel) os formulários aparecem desativados com explicação e a visita segue como convidado. A recuperação só é anunciada quando o servidor declara envio de e-mail (`passwordRecovery: true`); o backend local ainda não envia e-mails e informa isso.
-
-## Controles
-
-**Computador**: WASD caminham; ↑/↓ andam; ←/→ giram a câmera; arraste com o mouse para olhar; roda do mouse ou +/− aproximam; **E** interage com a peça ou porta mais próxima (Enter também, com foco na sala); **C** troca a câmera; Z/X giram o busto selecionado. Na visão elevada, clique no chão para caminhar. Clique em um busto ou placa abre a ficha diretamente. Perto de um banco, **E** faz o personagem sentar (de frente para os bustos daquele lado); andar ou **E** de novo levanta. Na visão elevada, clicar no banco leva o personagem até ele.
-
-**Na ficha**: o busto 3D aparece acima dos botões Girar e Frente e gira na hora (também arrastando ou com ←/→ quando o busto tem foco); se a peça está na sala atual, o busto da sala gira junto.
-
-**Celular/tablet**: joystick virtual à esquerda; arraste em qualquer outro ponto da sala para girar a câmera (dois dedos ao mesmo tempo funcionam: um no joystick, outro na tela); pinça aproxima; botão **E** grande à direita, junto ao polegar, e botão de câmera ao lado. As setas ← → no alto levam direto à peça anterior/seguinte.
-
-**Controle de video game** (Gamepad API, mapeamento padrão — Xbox, PlayStation e similares conectados ao computador, console com navegador ou TV): analógico esquerdo caminha, direito gira a câmera; **A** interage; **B** volta/fecha; **Y** troca a câmera; **X** ou Start mostram os controles; LB/RB vão à peça anterior/seguinte; LT/RT aproximam/afastam; Select alterna a tela cheia. Em fichas e menus, direcional ou analógico move o foco e A confirma.
-
-**Controle remoto de TV**: setas andam e giram, OK (Enter) interage com a sala em foco; nas janelas, setas movem o foco entre os botões e Voltar fecha.
-
-**Telas**: em tablets e celulares as salas viram uma faixa horizontal e a galeria ocupa a largura toda; com o celular deitado, a galeria ocupa a tela inteira com controles compactos; em TVs e telas grandes (a partir de 1600 px) a interface fica maior e o foco mais visível; áreas seguras de aparelhos com recorte são respeitadas.
-
-Os controles pausam ao abrir fichas, conta, personalização e menus; não movem o personagem ao digitar; são limpos ao perder foco ou cancelar o toque; e não rolam a página. Em WebXR, use controles com raio ou seleção por olhar.
-
-## Acessibilidade e desempenho
-
-Acervo completo sem caminhada; texto sem WebGL; foco visível e navegação por teclado; placas de alto contraste; `prefers-reduced-motion` reduz transições, balanço da caminhada e animação da porta; elevador como rota alternativa à escada; qualidade gráfica Alta/Baixa (densidade de pixels e luzes extras), com Baixa por padrão em telas de toque; carregamento por sala com descarte de texturas, materiais e bustos de salas distantes.
-
-## Arquivos
-
-- `dist/index.html`, `museum.css`, `museum.js`: interface, conta, personalização, controles e integração.
-- `dist/scene.js`: sala ativa, estações, portas, escada, elevador, avatar, câmeras e painéis XR.
-- `dist/world.js`: planta das salas, áreas caminháveis, degraus, colisão, busca de caminho e interação por proximidade (puro, testado).
-- `dist/camera-rig.js`: os três modos de câmera e a colisão da câmera (puro, testado).
-- `dist/input.js`: teclado, joystick, pausa e suavização do movimento (puro, testado).
-- `dist/avatar.js` e `dist/avatar-model.js`: dados, persistência e modelo 3D do personagem.
-- `dist/bust-sculpt.js`: bustos v2 e perfis por presidente. `dist/busts.js` e `catalog-busts.js` permanecem para os GLB anteriores.
-- `dist/forms.js`: validação dos formulários de conta.
-- `dist/gamepad.js`: leitura do controle de video game, zona morta, repetição e navegação por foco (puro, testado).
-- `dist/catalog.js`: 36 biografias, roteiros, fontes, salas, casos especiais e quizzes (corte histórico 02/11/2026).
-- `dist/assets/`: retratos com créditos, GLB anteriores, prévias, áudios e manifesto.
-- `docs/capturas/`: imagens reais da implementação, renderizadas no navegador.
-- `tests/`: quiz, catálogo, modelos, narração, backend, planta/colisão/escada/caminhos, câmeras/entrada, personagem/bustos/formulários.
-
-`content.js` e `app.js` são a versão inicial de cinco peças, preservada como referência.
-
-## Testes e verificação
-
-`npm run check` verifica a sintaxe e executa 57 testes (34 anteriores e 23 novos, incluindo bancos em todas as salas e controle de video game). Os novos cobrem: estações sem sobreposição e corredor livre; portas de cada sala; escada fechada bloqueando e aberta descendo degrau a degrau sem cair; colisão com paredes e pedestais; caminho contornando pedestal e respeitando porta fechada; interação por proximidade; chegadas seguras; ciclo e limites das câmeras; terceira pessoa sem atravessar parede/teto; movimento relativo à câmera; teclado, joystick, pausa e limpeza; não mover ao digitar; aceleração; peças do personagem; persistência do convidado; 36 perfis de busto distintos; validação dos formulários.
-
-Verificação no navegador integrado (desktop emulado e celular emulado 375×812; **não houve teste em aparelho físico nem headset**): entrar como convidado; personalizar e confirmar a mesma aparência na sala; caminhar nos três modos; contornar o pedestal de Floriano pela visão elevada; abrir a ficha, reproduzir, pausar, continuar e parar o MP3 ElevenLabs de Lula; fechar a ficha e retomar a caminhada; abrir a porta, descer a escada até o patamar e entrar na Sala 2; voltar ao patamar da Sala 1 e subir; elevador da Sala 2 para a Sala 3; porta final da Sala 6; recarregar e recuperar aparência e progresso; joystick por toque emulado; memória estável em dois ciclos pelas seis salas. Parte da verificação rodou com o laço de animação acionado manualmente porque o painel do navegador estava em segundo plano.
-
-## Limitações
-
-- Bustos estilizados e provisórios; 34 de 36 aguardam revisão individual com comparação às fotografias.
-- Sem sincronização labial de fonemas; 17 presidentes usam a voz do navegador.
-- Conforto, legibilidade e FPS ainda precisam de teste em celulares, tablets e headsets reais.
-- O backend local grava em arquivo e não serve para o Vercel; contas na publicação exigem um provedor com banco de dados. O envio de e-mail de recuperação não está implementado.
-- Revisão acadêmica final dos roteiros pendente.
-
-## Créditos
-
-Esculturas, personagem e ilustração vetorial originais, produzidos por código, sem modelos ou texturas externas. Não são digitalizações nem retratos oficiais. As 36 fotografias têm licença individual (domínio público, CC BY ou CC BY-SA) conforme `dist/assets/credits.json`. A-Frame/Three.js: licença MIT distribuída com a biblioteca. Fontes históricas no catálogo; dados públicos em `dist/DADOS_PUBLICOS.md` e `dist/public-data.js`.
-
-## Narrações ElevenLabs e piloto do Lula
-
-19 gravações finais estão em `dist/assets/audio/` e no manifesto; os outros 17 roteiros estão em `scripts/narracoes-pendentes.json`. Sem marcações temporais exportadas, o roteiro aparece completo em vez de legendas sincronizadas. O gerador `scripts/prepare-lula-audio.py` roda somente localmente e recebe credenciais do ambiente. `lula-piloto.html` traz o personagem animado do Lula (piscar, cabeça e boca guiadas pela amplitude do áudio), que representa Lula, não a pessoa visitante.
-
-## Backend opcional
-
-```sh
-GP_ADMIN_EMAILS=admin@exemplo.org npm run backend
+```bash
+python3 -m http.server 8000 --directory dist
 ```
 
-Depois abra o museu com `?backend=http://localhost:8787`. Com o backend, cadastro, login, perfil e sincronização de progresso e aparência funcionam localmente. Área administrativa demonstrativa em `dist/admin.html`; esquema em `docs/backend-schema.sql` e variáveis em `docs/env.example`.
+Acessar:
+
+```text
+http://localhost:8000
+```
+
+Também é possível usar `iniciar.sh` (Linux e macOS) ou `iniciar_windows.bat` (Windows).
+
+Não abrir `index.html` diretamente com `file://`, pois a aplicação utiliza módulos JavaScript e carregamento de arquivos por HTTP.
+
+O frontend utiliza dependências distribuídas no projeto e não exige `npm install`.
+
+## 🔌 Backend opcional
+
+Em outro terminal, na raiz do projeto:
+
+```bash
+npm run backend
+```
+
+A porta padrão é:
+
+```text
+http://localhost:8787
+```
+
+Para desenvolvimento local, indique a API ao abrir:
+
+```text
+http://localhost:8000/?backend=http://localhost:8787
+```
+
+### Variáveis principais
+
+| Variável | Finalidade |
+|---|---|
+| `PORT` | Porta da API |
+| `GP_DATA_FILE` | Caminho do arquivo de persistência local |
+| `GP_ALLOWED_ORIGINS` | Origens autorizadas para CORS |
+
+Consulte `docs/env.example` e o código do servidor para a configuração vigente.
+
+### Rotas da carteira
+
+Todas exigem login:
+
+| Rota | Finalidade |
+|---|---|
+| `GET /wallet` | Consultar saldos, compras e inventário |
+| `POST /wallet/reward` | Creditar recompensa (`rewardId`), uma vez por ID |
+| `POST /wallet/purchase` | Comprar (`itemId`, `quantity`, `requestId`) |
+| `POST /wallet/hold` | Escolher o item que o personagem segura |
+
+O servidor usa as mesmas regras do site (`dist/wallet.js`) e grava dentro de uma trava de escrita. Preço e saldo enviados pelo cliente são ignorados, e um `requestId` repetido não desconta de novo. O servidor não comprova a ação que gera cada recompensa: só garante que ela vale uma vez e com valor fixo.
+
+### Provisionar administrador
+
+Depois de cadastrar o usuário, interrompa o servidor local e execute:
+
+```bash
+node server/server.js --promote email-do-administrador@exemplo.com
+```
+
+Reinicie o backend:
+
+```bash
+npm run backend
+```
+
+A promoção deve ser executada apenas pelo responsável pelo ambiente.
+
+### Limites do backend local
+
+- A persistência em JSON é destinada ao protótipo local.
+- Não utilizar disco efêmero de hospedagem serverless como banco permanente.
+- Produção exige infraestrutura persistente e configuração adequada.
+- A recuperação de senha depende de serviço de envio de e-mail.
+- Não habilitar a recuperação como disponível sem configurar e validar o fluxo completo.
+- Nunca publicar arquivos de dados, senhas ou chaves.
+
+## 🎮 Controles
+
+### Computador
+
+| Controle | Ação |
+|---|---|
+| WASD | Caminhar |
+| Setas para cima/baixo | Avançar/recuar |
+| Setas para esquerda/direita | Girar a câmera |
+| Arrastar com o mouse | Olhar ao redor |
+| Roda do mouse ou + / − | Aproximar/afastar |
+| Espaço / Enter / E | Interagir com o alvo em destaque (busto, porta, banco, totem de quiz ou cantina) |
+| C | Alternar câmera |
+| Z / X | Girar o busto selecionado |
+| Clique no chão na visão elevada | Caminhar até o ponto |
+| Clique em busto, placa, totem ou balcão | Interagir diretamente |
+
+Perto de um banco, a interação permite sentar. Caminhar ou interagir novamente permite levantar.
+
+### Celular e tablet
+
+- Joystick virtual para movimento.
+- Arrastar na cena para controlar a câmera, ao mesmo tempo que o joystick.
+- Pinça para aproximação.
+- Botão de interação, que mostra a ação disponível, como "Conhecer presidente", "Iniciar quiz" ou "Ver cardápio da época".
+- Botão de troca de câmera.
+- Acesso às peças pelos controles de navegação.
+
+### Controle de videogame
+
+Em controles com mapeamento padrão:
+
+| Controle | Ação |
+|---|---|
+| Analógico esquerdo | Caminhar |
+| Analógico direito | Câmera |
+| A | Interagir/confirmar |
+| B | Voltar/fechar |
+| Y | Alternar câmera |
+| X ou Start | Ajuda |
+| LB / RB | Peça anterior/seguinte |
+| LT / RT | Aproximar/afastar |
+
+O suporte depende do navegador e do dispositivo.
+
+## 📱 Telas e responsividade
+
+- **Computador**: lista de salas à esquerda e galeria ao lado.
+- **Tablet e celular**: as salas viram uma faixa horizontal, e o menu do topo ganha rolagem própria, sem rolagem lateral da página.
+- **Celular deitado**: a galeria ocupa a altura da tela e os controles ficam compactos.
+- **Janelas**: nenhuma passa da largura da tela, mesmo em celulares de 320 px. Fichas, personagem, conta, quiz e cantina rolam por dentro, com as ações principais fixas no rodapé no celular.
+- **Toque**: os botões têm pelo menos 44 × 44 px, e as áreas seguras de telas com recorte são respeitadas.
+- **Cena**: câmera e renderização se ajustam ao redimensionar, girar o aparelho ou abrir o teclado virtual.
+- **TV e telas grandes**: interface maior e foco mais visível.
+
+## ♿ Acessibilidade
+
+- Acervo, quizzes e cantinas acessíveis sem caminhada.
+- Alternativa em texto sem WebGL.
+- Navegação por teclado.
+- Foco visível.
+- Roteiros escritos.
+- Controles de áudio.
+- Preferência por movimento reduzido.
+- Elevador como alternativa à escada, com a mesma informação histórica.
+- Salas reconhecíveis por texto e numeral, não só por cor.
+- Ajustes de qualidade gráfica.
+
+Esses recursos não equivalem a uma certificação de conformidade. A acessibilidade precisa de avaliação contínua.
+
+## 📁 Organização do projeto
+
+| Caminho | Responsabilidade |
+|---|---|
+| `dist/index.html` | Entrada e estrutura da interface |
+| `dist/museum.js` | Integração da experiência |
+| `dist/museum.css`, `dist/style.css` | Estilos e responsividade |
+| `dist/catalog.js` | Acervo, salas e roteiros |
+| `dist/quiz-bank.js` | Banco de 60 questões, temas e sorteio das partidas |
+| `dist/model.js` | Regras do quiz: resposta única, avanço e pontuação |
+| `dist/quiz-ui.js` | Interface do quiz |
+| `dist/history-data.js` | Moedas, períodos, produtos, cardápios, transições e fontes |
+| `dist/wallet.js` | Regras da carteira: recompensas, compras, inventário e formatação exata |
+| `dist/wallet-store.js` | Armazenamento da carteira (neste dispositivo ou no servidor) |
+| `dist/canteen-ui.js` | Interface da cantina |
+| `dist/scene.js` | Construção e interação da cena |
+| `dist/world.js` | Planta, colisões, escadas, caminhos e alvo selecionado |
+| `dist/camera-rig.js` | Modos e limites das câmeras |
+| `dist/input.js` | Entradas de movimento e regras das teclas de interação |
+| `dist/gamepad.js` | Controle de videogame |
+| `dist/avatar.js` | Opções e persistência da aparência |
+| `dist/avatar-model.js` | Montagem do personagem 3D |
+| `dist/bust-sculpt.js` | Bustos procedurais atuais |
+| `dist/bustos-referencias/` | Conceitos visuais 2D |
+| `dist/assets/` | Retratos, modelos, prévias, áudios e créditos |
+| `dist/account.js` | Integração de contas |
+| `dist/progress.js` | Progresso da visita, separado por convidado ou conta |
+| `dist/admin.html` | Interface administrativa |
+| `server/server.js` | API opcional |
+| `tests/` | Testes automatizados |
+| `scripts/` | Utilitários de desenvolvimento |
+| `docs/` | Documentação complementar e capturas de tela |
+
+`dist/content.js` e `dist/app.js` são a primeira versão, com cinco peças, mantida como referência e não usada pelo `index.html`.
+
+## 🧪 Testes
+
+Executar:
+
+```bash
+npm test
+```
+
+Verificar sintaxe e executar a suíte:
+
+```bash
+npm run check
+```
+
+Executar os testes de integração do backend:
+
+```bash
+node --test tests/backend.integration.test.js
+```
+
+Na última execução, em 29/11/2026, `npm run check` passou os **96 testes**. A cobertura inclui:
+- catálogo, narração, modelos, movimento, câmeras, avatar e backend;
+- quizzes: estrutura das 60 questões, apoio nas fichas, sorteio, embaralhamento e pontuação;
+- interação: teclas, alcance e campos de texto;
+- progresso e isolamento entre contas;
+- moedas e cardápios: coerência entre data, moeda, produto e fonte, e preços marcados como ilustrativos;
+- carteira: compras, saldo, duplicidade e recompensas, também no servidor;
+- rotas livres até bustos, totens, cantinas e portas.
+
+A quantidade de testes deve ser consultada na saída da execução atual.
+
+Também houve verificação no navegador por **emulação** (Chromium automatizado, sem GPU, com tela e toque simulados), em computador, celular em pé e deitado, tablet e modo sem WebGL. **Não houve teste em aparelho físico nem em headset.** As capturas estão em `docs/capturas/`.
+
+Testes automatizados não comprovam, isoladamente:
+- fidelidade facial;
+- qualidade audível das vozes;
+- desempenho em aparelhos físicos;
+- conforto da câmera;
+- compatibilidade com todos os navegadores;
+- usabilidade em headset;
+- validade histórica dos cardápios (passar nos testes de dados não substitui a revisão documental).
+
+## 📚 Fontes, imagens e licenças
+
+As referências históricas são apresentadas nas fichas, no quiz, nas cantinas e nos módulos de conteúdo.
+
+Consulte:
+- `dist/assets/credits.json`.
+- `dist/assets/source-audit.json`.
+- `dist/public-data.js`.
+- `dist/DADOS_PUBLICOS.md`.
+- Fontes individuais do catálogo.
+- Fontes das cantinas e moedas em `dist/history-data.js`.
+
+Preserve autoria, licença e atribuição de cada recurso. Estar disponível na internet não significa autorização irrestrita de reutilização.
+
+As imagens conceituais de bustos:
+- Foram geradas por IA.
+- Não são documentos históricos.
+- Não são modelos 3D.
+- Não são texturas faciais prontas.
+- Não possuem semelhança facial validada.
+
+As ilustrações dos produtos das cantinas, os bustos e o personagem são originais, produzidos por código.
+
+A licença de uma biblioteca ou imagem não deve ser interpretada como licença automática de todo o projeto. A-Frame e Three.js são distribuídos sob a licença MIT (`dist/vendor/AFRAME-LICENSE.txt`).
+
+## ⚠️ Limitações atuais
+
+- Bustos estilizados e provisórios.
+- Revisão individual de parte dos rostos pendente.
+- Narração ElevenLabs ainda não cobre todos os presidentes.
+- Sem sincronização labial precisa de fonemas.
+- Preços das cantinas ilustrativos e fontes dos alimentos com leitura completa pendente.
+- Questões do quiz e textos das passagens dependem das fichas e ainda precisam de revisão acadêmica.
+- Recuperação por e-mail depende de infraestrutura.
+- Administração possui recursos demonstrativos.
+- Persistência local não equivale a sincronização entre dispositivos.
+- Compatibilidade e desempenho precisam de testes em celulares, tablets e headsets físicos.
+- Revisão acadêmica final do conteúdo permanece necessária.
+
+## 🧭 Próximas melhorias
+
+- Revisão documental das fontes das cantinas e busca de preços históricos em anúncios da época.
+- Revisão acadêmica das 60 questões e dos textos de transição.
+- Melhoria da semelhança e dos materiais dos bustos.
+- Conclusão das narrações.
+- Backend persistente de produção.
+- Recuperação de senha por e-mail.
+- Avaliação com visitantes e dispositivos físicos.
+
+## 🤝 Contribuição
+
+Antes de contribuir:
+
+1. Leia a documentação e as instruções do repositório.
+2. Preserve IDs e associações do acervo, das questões e dos cardápios.
+3. Verifique fontes de conteúdos novos; marque valores fictícios como ilustrativos.
+4. Não adicione segredos ou dados pessoais.
+5. Execute os testes pertinentes.
+6. Descreva alterações, validação e limitações no pull request.
+
+---
+
+**Galeria Presidencial 3D**  
+História, tecnologia e aprendizagem em uma experiência interativa.

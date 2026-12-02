@@ -1,9 +1,9 @@
 /** Regras independentes da interface, compartilhadas pelo quiz 2D e XR. */
 export function createQuiz(questions) {
- if(!Array.isArray(questions)) questions=[];
+ questions=Array.isArray(questions)?[...questions]:[];
  let index=0, answers=[];
  return {
-  get index(){return index;},get answers(){return [...answers];},
+  get index(){return index;},get answers(){return [...answers];},get questions(){return [...questions];},
   get current(){return questions[index];},get complete(){return index>=questions.length;},
   get answered(){return answers[index]!==undefined;},
   get score(){return answers.reduce((n,a,i)=>n+(a===questions[i].answer?1:0),0);},
