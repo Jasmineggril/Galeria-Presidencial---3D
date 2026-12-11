@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import { createInteractionLock } from '../dist/input.js';
 
 const dist = new URL('../dist/', import.meta.url);
-const read = f => fs.readFileSync(new URL(f, dist), 'utf8');
+// Quebras de linha normalizadas: o Git pode gravar CRLF no Windows.
+const read = f => fs.readFileSync(new URL(f, dist), 'utf8').replace(/\r\n/g, '\n');
 const css = read('museum.css');
 const html = read('index.html');
 const museum = read('museum.js');
@@ -35,14 +36,18 @@ test('bancos e portas ganham destaque visual por proximidade e por cursor', () =
   assert.match(scene, /hoverHighlight\(hit, \{type: 'door'/);
 });
 
-test('toda janela é <dialog> com título ligado, botão de fechar rotulado e de 44 px', () => {
+test('toda janela é <dialog> com título ligado e cabeçalho fixo com × "Fechar janela" de 44 px', () => {
   const dialogs = [...html.matchAll(/<dialog id="([^"]+)"[^>]*aria-labelledby="([^"]+)"[^>]*>([\s\S]*?)<\/dialog>/g)];
   assert.equal(dialogs.length, 6);
   for (const [, id, label, body] of dialogs) {
     assert.ok(html.includes(`id="${label}"`), `${id}: título ${label} existe`);
-    assert.match(body, /class="close-dialog" data-close aria-label="[^"]+"/, `${id}: × com rótulo`);
+    assert.match(body, /^<div class="dialog-head"><span class="dialog-kind" aria-hidden="true">[^<]+<\/span><button class="close-dialog" data-close aria-label="Fechar janela" title="Fechar \(Esc\)" type="button">×<\/button><\/div>/,
+      `${id}: começa pelo cabeçalho com o ×`);
   }
-  assert.match(css, /\.close-dialog\{width:44px;height:44px\}/);
+  assert.match(css, /\.dialog-head,\.panel-head\{position:sticky;top:0;z-index:6/);
+  assert.match(css, /\.dialog-head \.close-dialog,\.panel-head \.close-dialog,\.onboarding \.panel-head \.close-dialog\{position:static;flex:none;display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px/);
+  assert.match(css, /dialog\.detail-dialog>\.dialog-head\{grid-column:1\/-1/, 'na ficha em grade, o cabeçalho ocupa todas as colunas');
+  assert.match(css, /scroll-padding-block:72px 24px/, 'Tab não esconde o item focado sob o cabeçalho fixo');
 });
 
 test('janela de informações tem rodapé "Fechar" fixo e a margem de rolagem o respeita', () => {
@@ -61,10 +66,31 @@ test('em telas grandes a altura máxima desconta o zoom: a janela não passa da 
   assert.ok(!/@media \(min-width:2400px\)\{/.test(css), 'zoom de 1.6 não pode depender só da largura (ultrawide 2560×1080)');
 });
 
-test('celular: painel inferior com × que acompanha a rolagem; menos movimento desliga animação', () => {
+test('celular: painel inferior com alça no cabeçalho; menos movimento desliga animação', () => {
   assert.match(css, /@media \(max-width:600px\) and \(min-height:480px\)\{\n :root dialog\[open\]\{inset:auto 0 0 0;margin:0;width:100%/);
-  assert.match(css, /\(orientation:landscape\) and \(max-height:560px\)\{\n :root dialog\[open\]>\.close-dialog\{position:sticky;top:8px/);
+  assert.match(css, /\.dialog-head::before\{content:"";position:absolute;top:6px/);
+  assert.ok(!/dialog\[open\]>\.close-dialog\{position:sticky/.test(css), 'sem o × flutuante antigo: o cabeçalho cuida disso');
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{dialog\[open\]\{animation:none\}\}/);
+});
+
+test('HUD: ajuda com × no topo, Esc e foco; menu "Mais opções" recolhível; botões de 44 px', () => {
+  assert.match(html, /<aside class="onboarding" id="onboarding" hidden role="region" aria-labelledby="onboarding-title" tabindex="-1"><div class="panel-head">[^]*?<button id="close-onboarding" class="close-dialog" aria-label="Fechar janela"/);
+  assert.match(html, /<button id="help-button" class="tool-button" aria-label="Ajuda e controles" aria-expanded="false" aria-controls="onboarding"/);
+  assert.match(html, /<button id="more-button" class="tool-button" aria-label="Mais opções" aria-expanded="false" aria-controls="scene-more"[^>]*>⋯<\/button><div id="scene-more" class="scene-more" role="group" aria-label="Mais opções"><button id="quality-button"/);
+  assert.match(museum, /document\.addEventListener\('keydown',e=>\{if\(e\.key!=='Escape'\|\|document\.querySelector\('dialog\[open\]'\)\)return;/);
+  assert.match(museum, /function setHelp\(open,\{returnFocus=true\}=\{\}\)/);
+  assert.match(museum, /new MutationObserver\(\(\)=>\$\('help-button'\)\.setAttribute\('aria-expanded'/);
+  assert.match(css, /\.gallery:has\(#onboarding:not\(\[hidden\]\)\) \.view-caption/, 'ajuda aberta não fica sobre a legenda');
+  assert.match(css, /@media \(pointer:coarse\),\(max-width:700px\)\{\.gallery \.onboarding\{max-height:calc\(100% - 64px - 156px\)\}\}/, 'ajuda termina acima do joystick');
+  assert.match(css, /\.scene-tools \.tool-button\{min-width:44px;min-height:44px\}/);
+  assert.match(css, /\.mobile-move #prev-view,\.mobile-move #next-view\{min-width:44px;min-height:44px\}/);
+});
+
+test('fechar janela devolve o foco ao botão que a abriu; aberta pela cena, volta à cena', async () => {
+  const { afterDialogClose } = await import('../dist/input.js');
+  assert.deepEqual(afterDialogClose({ entered: true, openerConnected: true, openerOutsideScene: true }), { resume: true, focus: 'opener' });
+  assert.deepEqual(afterDialogClose({ entered: true, openerConnected: true, openerOutsideScene: false }), { resume: true, focus: 'scene' });
+  assert.deepEqual(afterDialogClose({ entered: true }), { resume: true, focus: 'scene' });
 });
 
 test('fundo travado com janela aberta e aviso (toast) acima das janelas', () => {

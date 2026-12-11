@@ -95,9 +95,11 @@ export function interactionKeyAction(e, { enabled = false, blocked = false, scen
  * aberta e não há troca de sala em andamento. Fora da visita, o foco volta ao
  * elemento que abriu a janela.
  */
-export function afterDialogClose({ entered = false, dialogOpen = false, travelling = false, openerConnected = false } = {}) {
+export function afterDialogClose({ entered = false, dialogOpen = false, travelling = false, openerConnected = false, openerOutsideScene = false } = {}) {
   if (dialogOpen) return { resume: false, focus: null };
-  if (entered) return travelling ? { resume: false, focus: null } : { resume: true, focus: 'scene' };
+  // Dentro do museu o movimento volta; o foco volta ao botão que abriu a janela, ou à
+  // cena quando ela foi aberta pela própria cena (tecla E, clique num objeto 3D).
+  if (entered) return travelling ? { resume: false, focus: null } : { resume: true, focus: openerConnected && openerOutsideScene ? 'opener' : 'scene' };
   return { resume: false, focus: openerConnected ? 'opener' : null };
 }
 
