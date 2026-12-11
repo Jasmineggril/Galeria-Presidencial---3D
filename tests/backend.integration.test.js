@@ -189,6 +189,15 @@ test('concurrent signups same email no duplicate', async () => {
   assert.ok(statuses.includes(409));
 });
 
+test('cadastro recusa e-mail inválido e campos longos demais', async () => {
+  for (const email of ['abc', 'sem-arroba.org', 'a@b', 'com espaço@x.org']) {
+    const r = await request('POST', '/auth/signup', { name: 'Teste', email, password: 'password123' });
+    assert.equal(r.status, 400, email);
+  }
+  const longName = await request('POST', '/auth/signup', { name: 'n'.repeat(81), email: 'longo@test.org', password: 'password123' });
+  assert.equal(longName.status, 400);
+});
+
 test('JSON inválido responde 400 e envio grande demais responde 413', async () => {
   const bad = await fetch(baseUrl + '/auth/recover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{ quebrado' });
   assert.equal(bad.status, 400);

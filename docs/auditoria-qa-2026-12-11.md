@@ -60,15 +60,15 @@
 | T41 | Rotas administrativas | APROVADO | — | Sem token, visitante e DELETE de visitante → 403 | — |
 | T42 | Carteira validada no servidor | APROVADO | — | Preço enviado ignorado; `requestId` repetido → duplicate; 40 compras paralelas → 21 aceitas, saldo final 0 | — |
 | T43 | Sessão expirada | APROVADO | — | `/me`, `/wallet` e `/progress` → 401 (novo teste de integração) | — |
-| T44 | Validação de e-mail no cadastro | REPROVADO | Baixa | Ver B02 | Ver B02 |
+| T44 | Validação de e-mail no cadastro | REPROVADO → corrigido | Baixa | Ver B02 | Corrigido em seguida (teste de regressão incluído) |
 | T45 | Servidor comprova a ação da recompensa | PARCIALMENTE FUNCIONAL | Baixa | Ver B03 (limitação já documentada no README) | Ver B03 |
 | T46 | Recuperação de senha | DEPENDE DE INFRAESTRUTURA | — | Resposta uniforme e honesta; sem envio de e-mail configurado | — |
 | T47 | Tela de 320 px | APROVADO | — | Sem rolagem lateral; quiz, cantina, avatar e conta com 296 a 304 px | — |
-| T48 | Alvos de toque ≥ 44 × 44 px | PARCIALMENTE FUNCIONAL | Baixa | Ver B04 | Ver B04 |
+| T48 | Alvos de toque ≥ 44 × 44 px | PARCIALMENTE FUNCIONAL → corrigido a partir de 361 px | Baixa | Ver B04 | Corrigido em seguida |
 | T49 | Só teclado | APROVADO | — | Link de pular; foco visível (contorno de 2,4 px); Enter abre, Esc fecha e o foco volta ao botão | — |
 | T50 | Sem WebGL | APROVADO | — | "O acervo continua acessível", prévia `studies/*.webp`, fichas, quiz e cantina funcionam | — |
 | T51 | Movimento reduzido | NÃO TESTADO | — | O código consulta `prefers-reduced-motion` (CSS e `museum.js`), mas não foi emulado | Teste com a preferência ativa |
-| T52 | Legibilidade da dica de rota | REPROVADO | Baixa | Ver B05 | Ver B05 |
+| T52 | Legibilidade da dica de rota | REPROVADO → corrigido | Baixa | Ver B05 | Corrigido em seguida |
 | T53 | Erros no console | APROVADO | — | Nenhum erro no percurso completo, no modo sem WebGL nem com o backend | — |
 | T54 | Vazamento ao trocar de sala | APROVADO | — | 30 trocas de sala: geometrias 122, texturas 17 e objetos 392 voltam iguais na sala 1 | — |
 | T55 | FPS e desempenho real | NÃO TESTADO | — | Exige aparelhos físicos | Medir em celular simples |
@@ -131,6 +131,12 @@
 6. `dist/museum.css`, `.route-hint`.
 7. Pelo menos 12 px e espaçamento menor.
 8. Conferência visual.
+
+## Correções feitas depois da auditoria (11/12/2026)
+- **B02 — corrigido.** `/auth/signup` recusa e-mail fora do formato `algo@dominio.tld`, nome com mais de 80 caracteres e senha com mais de 200. A validação acontece antes do limite de tentativas, para quem digitou errado não perder a cota. Teste de integração: "cadastro recusa e-mail inválido e campos longos demais".
+- **B03 — não corrigido, por decisão técnica.** O site pede a recompensa antes de o progresso chegar ao servidor. Exigir a visita registrada atrasaria visitantes legítimos e não impediria fraude, porque qualquer cliente pode enviar "visitei" e "quero a recompensa" em sequência. Comprovar a ação exigiria que o servidor entregasse o conteúdo da ficha, o que muda a arquitetura de site estático. A limitação continua documentada no README. Como o saldo é só educativo, o risco é baixo.
+- **B04 — corrigido a partir de 361 px.** `#help-button`, `#reset-view` e `#fullscreen-button` ficam com 44 × 44 em telas sensíveis ao toque ou estreitas, desde que tenham pelo menos 361 px. Conferido em 375 px: os quatro controles numa linha, sem sobreposição. Em 320 px os três botões continuam com 30 × 44, porque não cabem ao lado dos modos de câmera; aplicar 44 px ali empurrava o botão de tela cheia para cima do nome da sala (regressão vista e desfeita). Ainda fica acima do mínimo de 24 × 24 da WCAG 2.2 AA. O README foi ajustado.
+- **B05 — corrigido.** Causa: `museum.css` importa `style.css` (versão antiga), onde `.view-caption span{font-size:9px;letter-spacing:2px}` vencia `.route-hint`. A nova regra `.view-caption .route-hint{font-size:12px}` deixa a dica com 12 px; o rótulo "SALA 01" continua com 9 px, como planejado.
 
 ## Novos testes desta auditoria
 - `tests/assets.test.js`: integridade dos 19 áudios (existência, assinatura MP3, sha256, sem cópias, ligação com as fichas); retrato e prévia de cada ficha; cabeçalhos do `vercel.json`.

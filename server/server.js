@@ -164,7 +164,10 @@ function getSession(data, token) {
   return s;
 }
 
-const SESSION_TTL_MS = 7 * 24 * 3600 * 1000;
+// Formato mínimo de e-mail: algo@dominio.tld, sem espaços.
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const SESSION_TTL_MS =7 * 24 * 3600 * 1000;
 
 // Cria uma sessão e descarta as expiradas ou encerradas, para o arquivo não crescer sem limite.
 function createSession(data, userId) {
@@ -223,16 +226,22 @@ const server = http.createServer(async (req, res) => {
     // Signup
     if (pathName === '/auth/signup' && req.method === 'POST') {
       const ip = req.socket?.remoteAddress || 'unknown';
-      if (!checkRateLimit('signup:' + ip, 5, 60000)) {
-        sendJson(req, res, 429, { ok: false, message: 'Muitas tentativas. Tente novamente mais tarde.' });
-        return;
-      }
+      // Valida antes de contar a tentativa: pedido malformado é barato (não chega
+      // ao scrypt nem grava nada) e não deve gastar o limite de quem digitou errado.
       const body = await parseBody(req);
       const name = String(body.name || '').trim();
       const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
       if (!name || !email || password.length < 6) {
         sendJson(req, res, 400, { ok: false, message: 'Nome, e-mail e senha (mín. 6 caracteres) são obrigatórios.' });
+        return;
+      }
+      if (name.length > 80 || email.length > 254 || password.length > 200 || !EMAIL_PATTERN.test(email)) {
+        sendJson(req, res, 400, { ok: false, message: 'Informe um e-mail válido, nome com até 80 caracteres e senha com até 200.' });
+        return;
+      }
+      if (!checkRateLimit('signup:' + ip, 5, 60000)) {
+        sendJson(req, res, 429, { ok: false, message: 'Muitas tentativas. Tente novamente mais tarde.' });
         return;
       }
       await withWriteLock(async () => {

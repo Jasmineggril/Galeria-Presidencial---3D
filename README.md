@@ -423,7 +423,7 @@ O suporte depende do navegador e do dispositivo.
 - **Tablet e celular**: as salas viram uma faixa horizontal, e o menu do topo ganha rolagem própria, sem rolagem lateral da página.
 - **Celular deitado**: a galeria ocupa a altura da tela e os controles ficam compactos.
 - **Janelas**: nenhuma passa da largura da tela, mesmo em celulares de 320 px. Fichas, personagem, conta, quiz e cantina rolam por dentro, com as ações principais fixas no rodapé no celular.
-- **Toque**: os botões têm pelo menos 44 × 44 px, e as áreas seguras de telas com recorte são respeitadas.
+- **Toque**: os botões têm pelo menos 44 × 44 px (em telas abaixo de 361 px, os três botões pequenos da cena ficam com 30 × 44 por falta de espaço), e as áreas seguras de telas com recorte são respeitadas.
 - **Cena**: câmera e renderização se ajustam ao redimensionar, girar o aparelho ou abrir o teclado virtual.
 - **TV e telas grandes**: interface maior e foco mais visível.
 
@@ -498,7 +498,7 @@ Executar os testes de integração do backend:
 node --test tests/backend.integration.test.js
 ```
 
-Na última execução, em 11/12/2026, `npm run check` passou os **98 testes**. A cobertura inclui:
+Na última execução, em 11/12/2026, `npm run check` passou os **103 testes**. A cobertura inclui:
 - catálogo, narração, modelos, movimento, câmeras, avatar e backend;
 - quizzes: estrutura das 60 questões, apoio nas fichas, sorteio, embaralhamento e pontuação;
 - interação: teclas, alcance e campos de texto;

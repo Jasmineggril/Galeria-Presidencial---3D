@@ -366,3 +366,9 @@ dialog,dialog.detail-dialog,dialog.avatar-dialog,dialog.account-dialog,dialog.in
 .canteen-confirm .canteen-virtual{color:#5d4b2c;font-size:13px}
 .canteen-actions .secondary,.canteen-price .secondary{background:#e7e2d7;color:var(--ink);border:1px solid #cfc7b4;font:600 13px Arial,sans-serif}
 .canteen-price .secondary:disabled{opacity:1;color:#7d3a31;background:#f1e5df;border-color:#d9b8ae}
+
+/* Dica de rota legível: style.css (importado) deixa todo <span> da legenda com 9px. */
+.view-caption .route-hint{font-size:12px;letter-spacing:.2px;line-height:1.35}
+/* Alvos de toque de 44 x 44 px nos botões estreitos da cena. Abaixo de 361 px não cabem
+   na mesma linha dos modos de câmera e ficam com 30 x 44 (acima dos 24 px da WCAG 2.2). */
+@media (pointer:coarse) and (min-width:361px),(max-width:700px) and (min-width:361px){#help-button,#reset-view,#fullscreen-button{min-width:44px;min-height:44px}}
