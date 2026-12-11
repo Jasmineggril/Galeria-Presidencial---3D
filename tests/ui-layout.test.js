@@ -77,9 +77,9 @@ test('HUD: ajuda com × no topo, Esc e foco; menu "Mais opções" recolhível; b
   assert.match(html, /<aside class="onboarding" id="onboarding" hidden role="region" aria-labelledby="onboarding-title" tabindex="-1"><div class="panel-head">[^]*?<button id="close-onboarding" class="close-dialog" aria-label="Fechar janela"/);
   assert.match(html, /<button id="help-button" class="tool-button" aria-label="Ajuda e controles" aria-expanded="false" aria-controls="onboarding"/);
   assert.match(html, /<button id="more-button" class="tool-button" aria-label="Mais opções" aria-expanded="false" aria-controls="scene-more"[^>]*>⋯<\/button><div id="scene-more" class="scene-more" role="group" aria-label="Mais opções"><button id="quality-button"/);
-  assert.match(museum, /document\.addEventListener\('keydown',e=>\{if\(e\.key!=='Escape'\|\|document\.querySelector\('dialog\[open\]'\)\)return;/);
+  assert.match(museum, /document\.addEventListener\('keydown',e=>\{if\(e\.key!=='Escape'\|\|document\.querySelector\('dialog\[open\]'\)\)return;\n const id=ui\.escape\(\);/);
   assert.match(museum, /function setHelp\(open,\{returnFocus=true\}=\{\}\)/);
-  assert.match(museum, /new MutationObserver\(\(\)=>\$\('help-button'\)\.setAttribute\('aria-expanded'/);
+  assert.match(museum, /new MutationObserver\(\(\)=>\{const open=!\$\('onboarding'\)\.hidden;\$\('help-button'\)\.setAttribute\('aria-expanded'/);
   assert.match(css, /\.gallery:has\(#onboarding:not\(\[hidden\]\)\) \.view-caption/, 'ajuda aberta não fica sobre a legenda');
   assert.match(css, /@media \(pointer:coarse\),\(max-width:700px\)\{\.gallery \.onboarding\{max-height:calc\(100% - 64px - 156px\)\}\}/, 'ajuda termina acima do joystick');
   assert.match(css, /\.scene-tools \.tool-button\{min-width:44px;min-height:44px\}/);
@@ -96,7 +96,8 @@ test('fechar janela devolve o foco ao botão que a abriu; aberta pela cena, volt
 test('fundo travado com janela aberta e aviso (toast) acima das janelas', () => {
   assert.match(css, /html:has\(dialog\[open\]\)\{overflow:hidden\}/);
   assert.match(html, /<div id="toast" class="toast" role="status" popover="manual" hidden>/);
-  assert.match(museum, /function toast\(text\)\{[^\n]*showPopover/);
+  assert.match(museum, /function toast\(text\)\{notices\.push\(text\);\}/, 'avisos passam pela fila central');
+  assert.match(museum, /function showToast\(text\)\{[^\n]*showPopover/);
 });
 
 test('abrir janela: fecha a anterior, volta ao topo e o teclado virtual não esconde o campo', () => {

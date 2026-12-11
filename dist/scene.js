@@ -12,6 +12,8 @@ import {createSculptedBust, prepareBusts, retainBusts, REVIEWED_BUSTS} from './b
 import {registerBustReferenceComponent} from './bustos-referencias/bustos.js';
 import {registerBustComponent} from './busts.js';
 import {periodByRoom, currencyById, transitionText} from './history-data.js';
+import {buildNpc, facingYaw, angleDelta} from './npc-model.js';
+import {npcForRoom, NPC_REACH} from './npcs.js';
 
 const INK = '#193f36', PAPER = '#f3eee0', BRASS = '#b08d57', STONE = '#e6dcc6';
 const ROOM_NAMES = ['República da Espada', 'República Oligárquica', 'Era Vargas e transição', 'República de 1946', 'Ditadura militar', 'Nova República'];
@@ -59,6 +61,11 @@ function button(parent, label, pos, width, height, onClick, {dark = false} = {})
   const e = plane(parent, {position: pos, width, height, src: tex, class: 'gp-interactive'}); e.addEventListener('click', evt => { evt.stopPropagation(); onClick(); }); return e;
 }
 let dragged = false, swallowKeyUp = null;
+// Personagem narrador da sala atual e porta de entrada das superfícies da interface (ui-layers.js).
+const npc = {el: null, model: null, data: null, ring: null, talking: false, pointAt: null, ghost: true, near: false};
+let inputGate = () => false;
+/** O museu informa aqui quando uma janela ou painel deve segurar movimento e teclas da cena. */
+export function setInputGate(fn) { inputGate = typeof fn === 'function' ? fn : () => false; }
 // Clique, toque e tecla E dividem a mesma trava: um acionamento por vez (300 ms).
 const claimInteraction = createInteractionLock(300);
 function onSelect(el, fn) { el.addEventListener('click', evt => { if (dragged) return; evt.stopPropagation?.(); if (!claimInteraction()) return; fn(evt); }); }
@@ -68,6 +75,7 @@ function setHighlight(near, on) {
   if (near.type === 'station') state.stationRings[near.index]?.setAttribute('visible', on);
   else if (near.type === 'quiz') state.quizRing?.setAttribute('visible', on);
   else if (near.type === 'canteen') state.canteenRing?.setAttribute('visible', on);
+  else if (near.type === 'npc') { npc.ring?.setAttribute('visible', on); npc.near = on; }
   else if (near.type === 'bench') state.benchSeats[near.index]?.setAttribute('material', 'emissive', on ? '#6b5226' : '#000000');
   else if (near.id) state.doorHits.get(near.id)?.setAttribute('material', 'opacity', on ? 0.14 : 0);
 }
@@ -196,6 +204,8 @@ function buildRoom() {
   buildQuizStation(L.quiz, style, glow);
   // Cantina da época.
   buildCanteen(L.canteen, style);
+  // Personagem narrador (memória da época).
+  buildNpcFigure(L.npc, style);
   // Passagens com identidade de cada era.
   buildPassageSigns(L, style, signs);
   // Portas.
@@ -305,6 +315,65 @@ function clickCanteen(c) {
   callbacks.notice?.('Aproxime-se do balcão para ver o cardápio da época.');
 }
 function openCanteen() { state.path = null; state.vel = {x: 0, z: 0}; callbacks.canteen?.(); }
+
+/* ------------------------------------------------------------------ personagem narrador */
+/** Memória da época: modelo leve, nome, anel de proximidade e clique para conversar. */
+function buildNpcFigure(spot, style) {
+  npc.data = npcForRoom(roomInfo?.id || layout.roomId);
+  if (!spot || !npc.data) return;
+  const THREE = window.AFRAME.THREE;
+  const el = entity('a-entity', {id: 'npc-figure', class: 'gp-interactive', position: `${spot.x} 0 ${spot.z}`}, exhibition);
+  npc.model = buildNpc(THREE, npc.data.look, {ghost: npc.ghost, label: npc.data.name});
+  npc.model.group.rotation.y = deg(spot.facing);
+  el.setObject3D('mesh', npc.model.group);
+  npc.el = el;
+  // Placa com o nome, sempre de frente para a câmera.
+  const c = document.createElement('canvas'); c.width = 640; c.height = 150; const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgba(25,63,54,.9)'; roundRect(ctx, 20, 16, 600, 118, 30); ctx.fill(); ctx.strokeStyle = style.accent; ctx.lineWidth = 4; ctx.stroke();
+  ctx.fillStyle = '#f3eee0'; ctx.textAlign = 'center'; ctx.font = '600 46px Georgia'; ctx.fillText(npc.data.name, 320, 66);
+  ctx.fillStyle = '#d7c493'; ctx.font = '28px Arial'; ctx.fillText('memória de ' + npc.data.year + ' · converse comigo', 320, 112);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, transparent: true, depthWrite: false}));
+  tag.scale.set(1.15, 0.27, 1); tag.position.set(0, 2.25, 0); tag.raycast = () => {}; npc.model.group.add(tag);
+  npc.ring = entity('a-ring', {position: `${spot.x} .02 ${spot.z}`, rotation: '-90 0 0', 'radius-inner': 0.66, 'radius-outer': 0.74, material: `shader: flat; color: ${style.accent}; side: double`, visible: false}, exhibition);
+  onSelect(el, () => clickNpc(spot));
+  hoverHighlight(el, {type: 'npc'});
+}
+function disposeNpc() { npc.model?.dispose(); npc.model = null; npc.el = null; npc.ring = null; npc.talking = false; npc.pointAt = null; npc.near = false; }
+function clickNpc(spot) {
+  if (!state.enabled) return;
+  const d = Math.hypot(state.pos.x - spot.x, state.pos.z - spot.z) - spot.radius;
+  if (d <= NPC_REACH + 0.6 && Math.abs(state.pos.y) < 0.5) { openNpc(); return; }
+  if (state.mode === 'iso') { walkTo({x: spot.x + 1.2, z: spot.z}, openNpc); return; }
+  callbacks.notice?.('Aproxime-se de ' + (npc.data?.name || 'personagem') + ' para conversar.');
+}
+function openNpc() { if (!npc.data) return; state.path = null; state.vel = {x: 0, z: 0}; callbacks.npc?.(npc.data.id); }
+function tickNpc(dt) {
+  if (!npc.model || !layout?.npc) return;
+  const s = layout.npc, base = npc.model.group.rotation.y;
+  const dx = state.pos.x - s.x, dz = state.pos.z - s.z, dist = Math.hypot(dx, dz);
+  // Olha para o visitante quando ele está por perto; senão, para o corredor.
+  const look = dist < 6 ? angleDelta(base, facingYaw(dx, dz)) : 0;
+  const point = npc.pointAt ? angleDelta(base, facingYaw(npc.pointAt.x - s.x, npc.pointAt.z - s.z)) : null;
+  npc.model.update(dt, {look, pointAt: point, talking: npc.talking, reducedMotion});
+}
+/** Estado do personagem para o diálogo: conversa (gesto), apontar para um busto e aparência. */
+export function setNpcTalking(on) { npc.talking = !!on; }
+export function setNpcGhost(on) { npc.ghost = !!on; npc.model?.setGhost(npc.ghost); }
+export function npcPointTo(presidentId) {
+  const i = members.findIndex(p => p.id === presidentId), st = layout?.stations[i];
+  npc.pointAt = st ? {x: st.x, z: st.z} : null; return !!st;
+}
+/** "Mostre-me": o visitante caminha até o busto indicado e o anel do busto se acende. */
+export function guideToPresident(presidentId) {
+  const i = members.findIndex(p => p.id === presidentId), st = layout?.stations[i];
+  if (!st) return false;
+  npc.pointAt = {x: st.x, z: st.z};
+  state.stationRings[i]?.setAttribute('visible', true);
+  const ok = walkTo({x: st.view.x, z: st.view.z}, () => { state.heading = deg(st.heading); npc.pointAt = null; state.nearKey = ''; });
+  setTimeout(() => { if (!isNear('station', i)) state.stationRings[i]?.setAttribute('visible', false); npc.pointAt = null; }, 9000);
+  return ok;
+}
 
 /** Placas das passagens: destino (número, numeral, nome, período), setas de ida e
  * volta, texto da transição histórica e luz guiando o percurso. O elevador tem a
@@ -475,6 +544,7 @@ function tickVisitor(t, dt) {
   // O grupo da entidade aponta +z para o alvo; a câmera olha para -z, por isso mira o ponto espelhado.
   const cam = cameraEl.object3D, P = state.cam.p, T = state.cam.t; cam.position.set(P.x, P.y, P.z); cam.lookAt(2 * P.x - T.x, 2 * P.y - T.y, 2 * P.z - T.z);
   visitorEl.object3D.visible = !pose.hideAvatar;
+  tickNpc(dt);
   // Portas animadas.
   for (const [, leaf] of state.doorLeaves) { if (leaf.value !== leaf.target) { leaf.value = reducedMotion ? leaf.target : leaf.value + Math.sign(leaf.target - leaf.value) * Math.min(Math.abs(leaf.target - leaf.value), dt * 2.4); leaf.hinge.object3D.rotation.y = -deg(100) * leaf.value; } }
   // Proximidade (com folga de tempo para não pesar).
@@ -514,6 +584,7 @@ function promptFor(near) {
   if (near.type === 'bench') return {text: 'Banco', action: 'Sentar'};
   if (near.type === 'station') { const p = members[near.index]; return {text: p.name + ' · ' + p.years, action: 'Conhecer presidente'}; }
   if (near.type === 'quiz') return {text: 'Quiz desta sala · ' + (roomInfo?.name || '') + ' · ' + (roomInfo?.years || ''), action: 'Iniciar quiz'};
+  if (near.type === 'npc' && npc.data) return {text: npc.data.name + ' · ' + npc.data.role + ' · memória de ' + npc.data.year, action: 'Conversar'};
   if (near.type === 'canteen') { const p = periodByRoom(layout.roomId), c = currencyById(p?.currency); return {text: 'Cantina da época · ' + (p?.refLabel || '') + ' · ' + (c ? c.name + ' (' + c.symbol + ')' : ''), action: 'Ver cardápio da época'}; }
   const door = layout.doors.find(d => d.id === near.id);
   const open = state.open.has(door.id);
@@ -582,10 +653,11 @@ export function interact() {
   if (state.seated) { standUp(); return true; }
   const near = state.near;
   if (near?.type === 'bench') return sitOn(layout.benches[near.index]);
-  if (!near) { callbacks.notice?.('Aproxime-se de um busto, de uma porta, do totem do quiz ou da cantina para interagir.'); return false; }
+  if (!near) { callbacks.notice?.('Aproxime-se de um busto, de uma porta, do totem do quiz, da cantina ou do personagem da sala para interagir.'); return false; }
   if (near.type === 'station') { const p = members[near.index]; state.selectedBust = p.id; callbacks.detail(p.id); return true; }
   if (near.type === 'quiz') { openQuiz(); return true; }
   if (near.type === 'canteen') { openCanteen(); return true; }
+  if (near.type === 'npc') { openNpc(); return true; }
   activateDoor(layout.doors.find(d => d.id === near.id)); return true;
 }
 
@@ -606,7 +678,7 @@ function bindControls() {
   const end = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = 0; setTimeout(() => { if (!pointers.size) dragged = false; }, 0); };
   canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end); canvas.addEventListener('lostpointercapture', end);
   canvas.addEventListener('wheel', e => { if (!state.enabled) return; e.preventDefault(); zoomBy(e.deltaY * (state.mode === 'iso' ? 0.01 : 0.004)); }, {passive: false});
-  const blocked = () => !state.enabled || document.querySelector('dialog[open]');
+  const blocked = () => !state.enabled || document.querySelector('dialog[open]') || inputGate();
   window.addEventListener('keydown', e => {
     if (e.code === 'Escape') closeXR();
     if (isTypingTarget(e.target) || blocked()) return;
@@ -714,6 +786,7 @@ function placeVisitor(spawn) {
 
 export function switchRoom(list, room, {arrival = 'entry'} = {}) {
   if (!scene || !assets) return false; closeXR(); state.selectedBust = null; setMovement(false);
+  disposeNpc();
   if (exhibition) {
     const textures = new Set(), materials = new Set(), geometries = new Set();
     exhibition.object3D.traverse(o => { if (o.isMesh) { if (!o.geometry?.userData?.keep) geometries.add(o.geometry); for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (m && !m.userData?.keep) { materials.add(m); if (m.map) textures.add(m.map); } } } });

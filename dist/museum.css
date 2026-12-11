@@ -488,3 +488,54 @@ dialog.detail-dialog>.dialog-head{grid-column:1/-1;margin:0;padding:6px 8px 6px 
 .onboarding li strong,.onboarding p strong{font:inherit;font-weight:700}
 /* No computador a barra da cena é mais baixa (top 24 px): o painel começa abaixo dela. */
 @media (min-width:1101px){.gallery .onboarding{top:80px;max-height:calc(100% - 96px)}}
+/* ---------- Camadas centralizadas (espelham LAYERS de ui-layers.js) ----------
+   Dentro da galeria: legenda 7, rótulo 8, HUD 9, barra 10, painéis 11, menu 12, véu de transição 20.
+   Na página: dock de áudio 30. Janelas <dialog> e o aviso (popover) ficam na camada superior do navegador. */
+:root{--z-caption:7;--z-label:8;--z-hud:9;--z-tools:10;--z-panel:11;--z-menu:12;--z-veil:20;--z-dock:30}
+.view-caption{z-index:var(--z-caption)}
+.gallery-label,.tour-progress{z-index:var(--z-label)}
+.interact-prompt,.touch-controls,.mobile-move{z-index:var(--z-hud)}
+.scene-tools{z-index:var(--z-tools)}
+.gallery .onboarding,.npc-panel{z-index:var(--z-panel)}
+.scene-more{z-index:var(--z-menu)}
+.transition-veil{z-index:var(--z-veil)}
+.audio-dock{z-index:var(--z-dock)}
+/* ---------- Conversa com o personagem narrador ---------- */
+/* Painel ancorado à direita da cena: o personagem (parede esquerda) e o visitante continuam visíveis. */
+.npc-panel{position:absolute;top:64px;right:12px;width:min(420px,calc(100% - 24px));max-height:calc(100% - 76px);overflow:auto;overscroll-behavior:contain;background:var(--paper);color:var(--ink);border:1px solid #cfc6b0;border-radius:14px;box-shadow:0 14px 40px #0004;padding:0 18px 14px;scroll-padding-block:72px 16px}
+.npc-panel[hidden]{display:none}
+.npc-who{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:12px 0 2px}
+.npc-who strong{font:26px/1.15 Georgia,serif}
+.npc-who span{font-size:13px;color:#5f675d}
+.npc-notice{font-size:12px;line-height:1.5;color:#6d6f61;margin:4px 0 10px;padding:6px 10px;background:#ece6d6;border-left:3px solid #b08d57}
+.npc-answer{font-size:16px;line-height:1.65;margin:0 0 10px}
+.npc-answer .spoken{background:#e1d8bd;border-radius:3px;box-shadow:0 0 0 2px #e1d8bd}
+.npc-voice{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.npc-audio-status{font-size:12px;color:#5f675d}
+.npc-panel button{min-height:44px;padding:10px 14px;border-radius:8px;font-size:13px;background:#e7e2d7;color:var(--ink);border:1px solid #cfc6b0;cursor:pointer}
+.npc-panel button:hover{background:#ddd5c3}
+.npc-panel button:focus-visible,.npc-panel input:focus-visible,.npc-panel summary:focus-visible{outline:3px solid #b08d57;outline-offset:2px}
+.npc-panel button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.npc-panel .close-dialog{padding:0}
+.npc-topics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:0 0 10px}
+.npc-topics #npc-show,.npc-topics #npc-quiz-button{background:#f3eee0}
+.npc-quiz{margin:0 0 10px;padding:10px 12px;border:1px solid #cfc6b0;border-radius:10px;background:#fffcf5}
+.npc-quiz-question{font-weight:700;margin:0 0 8px}
+.npc-quiz-options{display:grid;gap:6px}
+.npc-quiz-options button{text-align:left}
+.npc-quiz-options button.right{background:#d8ead9;border-color:#4f8a5b;color:#173d22}
+.npc-quiz-options button.wrong{background:#f1d9d4;border-color:#a8453a;color:#5a1d16}
+.npc-quiz-feedback{font-size:14px;line-height:1.5;margin:8px 0 0}
+.npc-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 8px}
+.npc-ghost{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;cursor:pointer}
+.npc-ghost input{width:22px;height:22px}
+.npc-sources{font-size:12px}
+.npc-sources summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.npc-sources ul{margin:0;padding-left:18px;line-height:1.6}
+/* Com a conversa aberta, o HUD de movimento sai de cena (a conversa pausa o movimento)
+   no celular, onde o painel ocupa a parte de baixo, o aviso sobe para o topo. */
+.gallery:has(#npc-panel:not([hidden])) .view-caption,.gallery:has(#npc-panel:not([hidden])) .interact-prompt,.gallery:has(#npc-panel:not([hidden])) .touch-controls,.gallery:has(#npc-panel:not([hidden])) .mobile-move,.gallery:has(#npc-panel:not([hidden])) .tour-progress{visibility:hidden}
+@media (min-width:1101px){.npc-panel{top:80px;max-height:calc(100% - 92px)}}
+@media (max-width:600px){:root:has(#npc-panel:not([hidden])) .toast[popover]{inset:calc(16px + env(safe-area-inset-top)) auto auto 50%}
+ .npc-panel{top:auto;left:0;right:0;bottom:0;width:auto;border-radius:16px 16px 0 0;max-height:65%;padding:0 14px max(12px,env(safe-area-inset-bottom))}.npc-who strong{font-size:22px}.npc-answer{font-size:15px}.npc-topics{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.npc-panel{scroll-behavior:auto}}

@@ -372,6 +372,27 @@ A promoção deve ser executada apenas pelo responsável pelo ambiente.
 - Não habilitar a recuperação como disponível sem configurar e validar o fluxo completo.
 - Nunca publicar arquivos de dados, senhas ou chaves.
 
+## 👻 Personagens narradores
+
+Cada sala tem uma "memória" da época: um personagem fictício, criado pelo museu, que conversa com o visitante.
+
+| Sala | Personagem |
+|---|---|
+| 1 | Benedito, tipógrafo de jornal |
+| 2 | Rosa, operária têxtil |
+| 3 | Celina, professora e eleitora |
+| 4 | Raimundo, candango |
+| 5 | Lúcia, revisora de jornal |
+| 6 | Iara, professora e mesária |
+
+- Para conversar, aproxime-se e use E, Espaço, Enter ou o botão "Conversar".
+- Cada personagem responde a "Quem é você?", "O que aconteceu nesta época?" e "O que posso conhecer nesta sala?", faz uma pergunta rápida e mostra o caminho até um busto.
+- Os personagens não são pessoas reais e não reproduzem falas de figuras históricas. Os fatos têm fonte, listada no próprio painel.
+- A aparência translúcida pode ser desligada, a voz também, e o movimento reduzido do sistema é respeitado.
+- Conversar é opcional para concluir a visita.
+
+Detalhes, evidências e limitações estão em [`docs/personagens-e-camadas-2026-12.md`](docs/personagens-e-camadas-2026-12.md).
+
 ## 📲 Compartilhar o museu
 
 A página inicial tem a seção **Compartilhar museu**, com um atalho no topo:
@@ -517,13 +538,15 @@ Executar os testes de integração do backend:
 node --test tests/backend.integration.test.js
 ```
 
-Na última execução, em 11/12/2026, `npm run check` passou os **119 testes**, e `python -m unittest tests/eleven_alignment_test.py tests/qr_decode_test.py` passou os 5 testes em Python. A cobertura inclui:
+Na última execução, em 11/12/2026, `npm run check` passou os **140 testes**, e `python -m unittest tests/eleven_alignment_test.py tests/qr_decode_test.py` passou os 5 testes em Python. A cobertura inclui:
 - catálogo, narração, modelos, movimento, câmeras, avatar e backend;
 - quizzes: estrutura das 60 questões, apoio nas fichas, sorteio, embaralhamento e pontuação;
 - interação: teclas, alcance, campos de texto e trava contra acionamento duplo;
 - janelas: posição, tamanho em telas grandes, cabeçalho com botão de fechar, rodapé fixo e avisos acima das janelas;
 - HUD: painel de ajuda, menu "Mais opções", alvos de toque e retorno do foco;
 - QR Code: padrões fixos, SVG e PNG iguais ao codificador e leitura com OpenCV;
+- camadas da interface: um modal por vez, um painel por área, ordem do Esc, bloqueio da cena e avisos;
+- personagens: conteúdo e fontes, posição sem bloquear passagens, colisão, caminhos, alcance e painel acessível;
 - progresso e isolamento entre contas;
 - moedas e cardápios: coerência entre data, moeda, produto e fonte, e preços marcados como ilustrativos;
 - carteira: compras, saldo, duplicidade e recompensas, também no servidor;

@@ -6,6 +6,8 @@
  * sala atual é montada; a descida termina em um patamar com a porta da sala
  * seguinte, que é carregada ao interagir com essa porta.
  */
+import { NPC_SPOT, NPC_REACH } from './npcs.js';
+
 export const AVATAR_RADIUS = 0.32;
 export const LEVEL_DROP = 1.5;
 export const HALL_HALF_WIDTH = 8;
@@ -69,6 +71,9 @@ export function roomLayout({ roomId = 1, count = 2, totalRooms = 6 } = {}) {
   // Cantina da época: balcão voltado para o corredor (o visitante fica em x > -6,9).
   const canteen = { x: CANTEEN.x, z: ENTRY_Z - 3.2, width: CANTEEN.width, depth: CANTEEN.depth, rotation: 90 };
   for (const off of [-0.6, 0, 0.6]) obstacles.push({ x: canteen.x, z: canteen.z + off, radius: 0.45, kind: 'canteen' });
+  // Personagem narrador (memória da época): junto à parede esquerda, entre as fileiras de bustos.
+  const npc = { x: NPC_SPOT.x, z: NPC_SPOT.z, radius: NPC_SPOT.radius, facing: NPC_SPOT.facing };
+  obstacles.push({ x: npc.x, z: npc.z, radius: npc.radius, kind: 'npc' });
   const landingZ1 = zEnd - STAIR_LENGTH, landingZ0 = landingZ1 - LANDING_LENGTH;
   const doors = [];
   doors.push({ id: 'entry', kind: first ? 'lobby' : 'up', x: 0, z: ENTRY_Z, width: 2.4, facing: 180, target: first ? null : roomId - 1 });
@@ -101,7 +106,7 @@ export function roomLayout({ roomId = 1, count = 2, totalRooms = 6 } = {}) {
   return {
     roomId, first, last, count, zEnd, entryZ: ENTRY_Z, landingZ0, landingZ1,
     halfWidth: HALL_HALF_WIDTH, ceiling: CEILING, stair: { x0: STAIR_X0, x1: STAIR_X1 }, landing: { x0: LANDING_X0, x1: LANDING_X1, ceiling: LANDING_CEILING },
-    stations, obstacles, benches, quiz, canteen, doors, walk, volume, spawns
+    stations, obstacles, benches, quiz, canteen, npc, doors, walk, volume, spawns
   };
 }
 
@@ -249,7 +254,7 @@ export function findPath(layout, from, to, open, { cell = 0.4, maxNodes = 20000 
 }
 
 /** Peça ou porta mais próxima, priorizando o que está à frente do visitante. */
-export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2.3, doorReach = 1.9, benchReach = 0.9, quizReach = 1.3, canteenReach = 1.2 } = {}) {
+export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2.3, doorReach = 1.9, benchReach = 0.9, quizReach = 1.3, canteenReach = 1.2, npcReach = NPC_REACH } = {}) {
   const fx = -Math.sin(heading), fz = -Math.cos(heading);
   const candidates = [];
   for (const s of layout.stations) {
@@ -274,6 +279,10 @@ export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2
     const d = Math.hypot(dx, dz);
     if (d <= canteenReach) candidates.push({ type: 'canteen', x: c.x, z: c.z, d });
   }
+  if (layout.npc && Math.abs(pos.y ?? 0) <= 0.5) {
+    const n = layout.npc, d = Math.hypot(pos.x - n.x, pos.z - n.z) - n.radius;
+    if (d <= npcReach) candidates.push({ type: 'npc', x: n.x, z: n.z, d });
+  }
   for (const door of layout.doors) {
     const dy = Math.abs((pos.y ?? 0) - (door.y ?? 0));
     if (dy > 0.5) continue;
@@ -288,7 +297,7 @@ export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2
   }
   // Um único alvo, de forma previsível: menor pontuação; empate desfeito pela
   // distância e depois por uma ordem fixa de tipo e identificador.
-  const order = { station: 0, quiz: 1, canteen: 2, door: 3, bench: 4 };
+  const order = { station: 0, quiz: 1, canteen: 2, npc: 3, door: 4, bench: 5 };
   candidates.sort((a, b) => (a.score - b.score) || (a.d - b.d) || (order[a.type] - order[b.type]) || String(a.index ?? a.id).localeCompare(String(b.index ?? b.id)));
   return candidates[0];
 }

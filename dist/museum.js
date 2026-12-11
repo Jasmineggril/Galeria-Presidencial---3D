@@ -17,13 +17,17 @@ import {markVisited,saveQuizResult,loadProgress,saveProgress,loadRemoteProgress,
 import {isGuestMode,currentAccountLabel,signUp,signIn,signOut,requestPasswordReset,loadSession,backendConfig} from './account.js';
 import {validateSignIn,validateSignUp,validateEmail} from './forms.js';
 import {CAMERA_LABELS,nextMode} from './camera-rig.js';
-import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState,lookBy,zoomCamera,setHeldItem} from './scene.js';
+import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState,lookBy,zoomCamera,setHeldItem,setInputGate,setNpcTalking,setNpcGhost,npcPointTo,guideToPresident} from './scene.js';
+import {createSurfaceManager,createNoticeQueue} from './ui-layers.js';
+import {createNpcUI} from './npc-ui.js';
 import {afterDialogClose} from './input.js';
 import {readGamepad,newlyPressed,menuDirection,nextFocusIndex,shouldRepeat} from './gamepad.js';
 
 const $=id=>document.getElementById(id);const progressState=loadProgress();const visited=new Set(progressState.visited||[]);
 const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 const reducedMotion=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// Camada central das interfaces: um modal por vez, um painel por área, Esc para o topo e bloqueio da cena.
+const ui=createSurfaceManager();
 let recordings={};let detailAvatar=null,bustReferenceRequest=0;let currentAvatar=loadAvatar();let savedAvatar=currentAvatar;
 const recordingsReady=fetch('assets/audio/manifest.json').then(r=>{if(!r.ok)throw Error('Manifest unavailable');return r.json();}).then(d=>{recordings=d.recordings||{};renderCollection();}).catch(()=>{});
 let detailRequest=0,resumeQuizAfterDetail=false;
@@ -47,7 +51,9 @@ document.querySelector('.model-comparison').after(bustReferencePanel);
 bustReferencePanel.addEventListener('toggle',()=>{if(bustReferencePanel.open&&current)renderBustReference(current);});
 const link=(text,href)=>{const a=el('a',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;};
 // O aviso entra na camada superior (popover) para não ficar escondido atrás de uma janela aberta.
-function toast(text){const t=$('toast');t.textContent=text;t.hidden=false;try{if(t.matches(':popover-open'))t.hidePopover();t.showPopover?.();}catch{}clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true;try{t.hidePopover?.();}catch{}},4500);}
+const notices=createNoticeQueue({show:showToast});
+function toast(text){notices.push(text);}
+function showToast(text){const t=$('toast');t.textContent=text;t.hidden=false;try{if(t.matches(':popover-open'))t.hidePopover();t.showPopover?.();}catch{}clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true;try{t.hidePopover?.();}catch{}},4500);}
 function members(id){return CATALOG.filter(p=>p.room===id).map(p=>({...p,era:room(id).title,image:p.image||'assets/studies/'+p.id+'.webp',milestone:p.years,detail:p.regime+' · '+p.accession}));}
 registerCatalogBusts(CATALOG);
 function progress(){ $('visited-count').textContent=visited.size+' de '+CATALOG.length;document.querySelectorAll('[data-record]').forEach(n=>{n.dataset.visited=String(visited.has(n.dataset.record));}); }
@@ -129,7 +135,7 @@ $('guest-avatar').onclick=()=>openAvatar();$('profile-avatar-edit').onclick=()=>
 function reloadVisited(){visited.clear();(loadProgress().visited||[]).forEach(v=>visited.add(v));progress();renderRooms();}
 async function syncAfterLogin(){reloadVisited();const remote=await loadRemoteProgress();if(remote?.avatar){savedAvatar=saveAvatar(remote.avatar);applyVisitorAvatar(savedAvatar);}if(remote?.visited)remote.visited.forEach(v=>visited.add(v));progress();}
 
-function openDialog(d){if(!document.querySelector('dialog[open]'))d._opener=document.activeElement;document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==d)x.close();});setMovement(false);setJoystick(0,0);if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});d._cleaned=false;if(!d.open){d.showModal();d.scrollTop=0;}}
+function openDialog(d){if(!document.querySelector('dialog[open]'))d._opener=document.activeElement;ui.open(d.id,{kind:'modal',close:()=>{if(d.open)d.close();}});document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==d)x.close();});setMovement(false);setJoystick(0,0);if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});d._cleaned=false;if(!d.open){d.showModal();d.scrollTop=0;}}
 // A limpeza roda uma única vez por fechamento: pelo evento `close` e também logo após
 // close()/Esc, pois alguns navegadores só disparam `close` quando a página é desenhada.
 for(const d of document.querySelectorAll('dialog')){const nativeClose=d.close.bind(d);const cleanup=()=>{if(d._cleaned||d.open)return;d._cleaned=true;afterClose(d);};d.close=v=>{nativeClose(v);cleanup();};d.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>d.close());d.addEventListener('close',cleanup);d.addEventListener('cancel',()=>setTimeout(cleanup,0));
@@ -167,7 +173,7 @@ function openBustViewer(p){
  resize();
 }
 function closeBustViewer(){bustViewer?.dispose();bustViewer=null;}
-function afterClose(d){{if(d.id==='detail-dialog'){closeBustViewer();detailAvatar?.destroy();detailAvatar=null;narrator.stop();bustReferenceRequest++;bustReferenceDisplay.replaceChildren();bustReferencePanel.open=false;bustReferenceStatus.textContent='Abra esta área para carregar o conceito visual.';if(resumeQuizAfterDetail&&!document.querySelector('dialog[open]')){resumeQuizAfterDetail=false;quizUI.draw();openDialog($('quiz-dialog'));$('quiz-title').focus({preventScroll:true});d._opener=null;return;}}if(d.id==='avatar-dialog')stopPreview();const next=afterDialogClose({entered,dialogOpen:!!document.querySelector('dialog[open]'),travelling,openerConnected:!!d._opener?.isConnected,openerOutsideScene:!!d._opener&&d._opener!==document.body&&!$('scene-container').contains(d._opener)});if(next.resume)setMovement(true);if(next.focus==='scene')$('scene-container').focus({preventScroll:true});else if(next.focus==='opener'){try{d._opener.focus({preventScroll:true});}catch{}}d._opener=null;}}
+function afterClose(d){ui.closed(d.id);{if(d.id==='detail-dialog'){closeBustViewer();detailAvatar?.destroy();detailAvatar=null;narrator.stop();bustReferenceRequest++;bustReferenceDisplay.replaceChildren();bustReferencePanel.open=false;bustReferenceStatus.textContent='Abra esta área para carregar o conceito visual.';if(resumeQuizAfterDetail&&!document.querySelector('dialog[open]')){resumeQuizAfterDetail=false;quizUI.draw();openDialog($('quiz-dialog'));$('quiz-title').focus({preventScroll:true});d._opener=null;return;}}if(d.id==='avatar-dialog')stopPreview();const next=afterDialogClose({entered,dialogOpen:!!document.querySelector('dialog[open]'),travelling,openerConnected:!!d._opener?.isConnected,openerOutsideScene:!!d._opener&&d._opener!==document.body&&!$('scene-container').contains(d._opener)});if(next.resume)setMovement(true);if(next.focus==='scene')$('scene-container').focus({preventScroll:true});else if(next.focus==='opener'){try{d._opener.focus({preventScroll:true});}catch{}}d._opener=null;}}
 const narrator=new AudioGuide({onChange:s=>{
  detailAvatar?.setState(s.state);
  $('narrate-pause').disabled=s.state!=='playing';$('narrate-play').disabled=['playing','loading'].includes(s.state);$('narrate-play').textContent=s.state==='paused'?'▶ Continuar':'▶ Ouvir minha história';
@@ -191,7 +197,7 @@ function renderRooms(){
 }
 function changeRoom(id,filter=true,arrival='entry'){if(!room(id))return;detailRequest++;narrator.stop();document.querySelectorAll('dialog[open]').forEach(d=>d.close());activeRoom=id;viewIndex=-1;renderRooms();if(ready){switchRoom(members(id),{...room(id),name:room(id).title},{arrival});if(entered&&!travelling)setMovement(true);$('gallery-status').textContent='GALERIA 3D · SALA '+pad2(id);}if(filter){$('search').value='';$('room-filter').value=String(id);renderCollection();} }
 async function travel({room:to,arrival,via}){
- if(travelling||!room(to))return;travelling=true;narrator.stop();setMovement(false);setJoystick(0,0);
+ if(travelling||!room(to))return;travelling=true;narrator.stop();npcUI.close({reason:'travel'});setMovement(false);setJoystick(0,0);
  const r=room(to),veil=$('transition-veil');
  $('veil-kind').textContent=via==='elevator'?'ELEVADOR ACESSÍVEL':via==='stairs-up'?'SUBINDO A ESCADA':'DESCENDO PARA O PRÓXIMO NÍVEL';
  $('veil-title').textContent='Sala '+pad2(to)+' · '+periodByRoom(to).numeral+' · '+r.title;$('veil-note').textContent=r.years+' · carregando a sala…';
@@ -215,7 +221,7 @@ $('quality-button').onclick=()=>applyQuality(quality==='alta'?'baixa':'alta');
 let lastAction='Interagir';
 function keyHint(action=lastAction){lastAction=action;const touchOnly=matchMedia('(pointer: coarse)').matches&&!matchMedia('(any-pointer: fine)').matches;$('interact-keys').textContent=document.documentElement.classList.contains('gamepad')?'A — '+action:touchOnly?'Toque em “'+action+'”':'Espaço / Enter — '+action;}
 function startVisit(tutorial=true){if(!ready){$('collection').scrollIntoView({behavior:'smooth'});return;}entered=true;$('entry-overlay').hidden=true;$('scene-tools').hidden=false;$('mobile-move').hidden=false;$('touch-controls').hidden=false;$('onboarding').hidden=!tutorial;setMovement(true);$('scene-container').focus({preventScroll:true});}
-function leaveToLobby(){narrator.stop();entered=false;setMovement(false);setJoystick(0,0);$('interact-prompt').hidden=true;$('touch-controls').hidden=true;$('mobile-move').hidden=true;$('scene-tools').hidden=true;$('onboarding').hidden=true;if(activeRoom!==1)changeRoom(1);else goHome();$('entry-overlay').hidden=false;$('enter-button').focus();}
+function leaveToLobby(){narrator.stop();npcUI.close({reason:'lobby'});entered=false;setMovement(false);setJoystick(0,0);$('interact-prompt').hidden=true;$('touch-controls').hidden=true;$('mobile-move').hidden=true;$('scene-tools').hidden=true;$('onboarding').hidden=true;if(activeRoom!==1)changeRoom(1);else goHome();$('entry-overlay').hidden=false;$('enter-button').focus();}
 function finishTour(){info('Você concluiu o percurso.',root=>{root.append(el('p','Você percorreu as seis salas da República. Revise o que viu no quiz geral ou volte à entrada para recomeçar.'),el('p',visited.size+' de '+CATALOG.length+' fichas abertas nesta visita.'));const a=el('div',undefined,'narration-controls');const q=el('button','Revisão geral →','primary');q.onclick=()=>startQuiz('all');const back=el('button','Voltar à entrada do museu');back.onclick=()=>{$('info-dialog').close();travel({room:1,arrival:'entry',via:'elevator'});};a.append(q,back);root.append(a);});}
 function observe(p){narrator.stop();if(p.room!==activeRoom)changeRoom(p.room);if(ready){startVisit(false);goTo(p.id);document.querySelector('.gallery').scrollIntoView({behavior:'smooth'});}else{openDetail(p.id);toast('A sala 3D está indisponível neste dispositivo. A ficha e a narração continuam acessíveis.');}}
 function renderCollection(){const term=normalize($('search').value.trim()),filter=$('room-filter').value;const matches=CATALOG.filter(p=>(filter==='all'||String(p.room)===filter||p.relatedRooms?.some(r=>String(r)===filter))&&normalize(p.name+' '+p.summary+' '+room(p.room).title).includes(term));$('collection-grid').replaceChildren();
@@ -264,17 +270,27 @@ SPECIALS.forEach(s=>{const a=el('article',undefined,'special-item');a.append(el(
 $('search').oninput=()=>{if($('search').value.trim())$('room-filter').value='all';renderCollection();};$('room-filter').onchange=()=>renderCollection();$('previous-room').onclick=()=>changeRoom(activeRoom===1?6:activeRoom-1);$('next-room').onclick=()=>changeRoom(activeRoom===6?1:activeRoom+1);$('specials-button').onclick=()=>$('specials').scrollIntoView({behavior:'smooth'});
 $('enter-button').onclick=()=>startVisit();for(const id of ['read-button','collection-button','fallback-collection'])$(id).onclick=()=>$('collection').scrollIntoView({behavior:'smooth'});$('dismiss-tutorial').onclick=()=>{setHelp(false,{returnFocus:false});$('scene-container').focus({preventScroll:true});};$('help-button').onclick=()=>setHelp($('onboarding').hidden);
 /* Painel de ajuda: × no topo, Esc fecha, foco vai ao painel e volta ao botão "?". */
-function setHelp(open,{returnFocus=true}={}){const ob=$('onboarding');ob.hidden=!open;if(open){ob.scrollTop=0;ob.focus({preventScroll:true});}else if(returnFocus&&ob.contains(document.activeElement))$('help-button').focus({preventScroll:true});}
+function setHelp(open,{returnFocus=true}={}){const ob=$('onboarding');if(open)ui.open('onboarding',{kind:'panel',area:'scene',close:()=>setHelp(false,{returnFocus:false})});ob.hidden=!open;if(open){ob.scrollTop=0;ob.focus({preventScroll:true});}else if(returnFocus&&ob.contains(document.activeElement))$('help-button').focus({preventScroll:true});}
 $('close-onboarding').onclick=()=>setHelp(false);
-new MutationObserver(()=>$('help-button').setAttribute('aria-expanded',String(!$('onboarding').hidden))).observe($('onboarding'),{attributes:true,attributeFilter:['hidden']});
+new MutationObserver(()=>{const open=!$('onboarding').hidden;$('help-button').setAttribute('aria-expanded',String(open));if(open){if(!ui.isOpen('onboarding'))ui.open('onboarding',{kind:'panel',area:'scene',close:()=>setHelp(false,{returnFocus:false})});}else ui.closed('onboarding');}).observe($('onboarding'),{attributes:true,attributeFilter:['hidden']});
 /* "Mais opções": qualidade, início, tela cheia e RV num menu recolhível em telas menores. */
-function setMore(open){$('more-button').setAttribute('aria-expanded',String(open));$('scene-more').classList.toggle('open',open);if(open)$('scene-more').querySelector('button:not(:disabled)')?.focus({preventScroll:true});}
+function setMore(open){if(open)ui.open('scene-more',{kind:'menu',close:()=>setMore(false)});else ui.closed('scene-more');$('more-button').setAttribute('aria-expanded',String(open));$('scene-more').classList.toggle('open',open);if(open)$('scene-more').querySelector('button:not(:disabled)')?.focus({preventScroll:true});}
 $('more-button').onclick=()=>setMore($('more-button').getAttribute('aria-expanded')!=='true');
 $('scene-more').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.id!=='quality-button'&&matchMedia('(max-width:1100px)').matches)setTimeout(()=>setMore(false),0);});
 document.addEventListener('pointerdown',e=>{if($('more-button').getAttribute('aria-expanded')==='true'&&!e.target.closest('#scene-more,#more-button'))setMore(false);});
+// Esc fecha só a superfície do topo (o <dialog> nativo cuida de si); o foco volta a quem a abriu.
+const ESC_FOCUS={'scene-more':'more-button',onboarding:'help-button','npc-panel':'scene-container'};
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
- if($('more-button').getAttribute('aria-expanded')==='true'){e.preventDefault();setMore(false);$('more-button').focus({preventScroll:true});return;}
- if(!$('onboarding').hidden){e.preventDefault();setHelp(false);$('help-button').focus({preventScroll:true});}});
+ const id=ui.escape();if(!id)return;e.preventDefault();$(ESC_FOCUS[id])?.focus({preventScroll:true});});
+/* Personagens narradores: um por sala, painel de conversa na área da cena. */
+const npcUI=createNpcUI({ui,catalog:CATALOG,store,isXR,toast,
+ context:id=>{const period=periodByRoom(id);return {members:members(id),period,currency:currencyById(period?.currency),last:id===ROOMS.length};},
+ recording:key=>recordings[key]||null,
+ scene:{talking:setNpcTalking,ghost:setNpcGhost,pointTo:npcPointTo,guide:guideToPresident},
+ stopOtherAudio:()=>narrator.stop(),
+ pause:()=>{setMovement(false);setJoystick(0,0);},
+ resume:({focusScene}={})=>{if(!entered||travelling||document.querySelector('dialog[open]'))return;setMovement(true);if(focusScene)$('scene-container').focus({preventScroll:true});}});
+setInputGate(()=>ui.blocksScene());
 /* Compartilhar museu: QR Code estático, link nativo de compartilhamento e cópia do endereço. */
 const MUSEUM_URL='https://galeriapresidencial3d.vercel.app/';
 function shareStatus(text){$('share-status').textContent=text;}
@@ -295,7 +311,7 @@ $('home-link').onclick=e=>{e.preventDefault();window.scrollTo({top:0,behavior:'s
 })();
 $('interact-button').onclick=()=>interact();$('interact-action').onclick=()=>interact();
 for(const [id,delta] of [['prev-view',-1],['next-view',1]])$(id).onclick=()=>{const m=members(activeRoom);viewIndex=(viewIndex+delta+m.length)%m.length;goTo(m[viewIndex].id);};
-$('narrate-play').onclick=()=>narrator.play();$('narrate-pause').onclick=()=>narrator.pause();$('narrate-restart').onclick=()=>narrator.restart();$('narrate-stop').onclick=()=>narrator.stop();$('dock-stop').onclick=()=>narrator.stop();$('narrate-volume').oninput=()=>narrator.setVolume(Number($('narrate-volume').value));
+$('narrate-play').onclick=()=>{npcUI.stopVoice();narrator.play();};$('narrate-pause').onclick=()=>narrator.pause();$('narrate-restart').onclick=()=>narrator.restart();$('narrate-stop').onclick=()=>narrator.stop();$('dock-stop').onclick=()=>narrator.stop();$('narrate-volume').oninput=()=>narrator.setVolume(Number($('narrate-volume').value));
 $('next-panel').onclick=()=>openDetail(CATALOG[(CATALOG.indexOf(current)+1)%CATALOG.length].id);$('previous-panel').onclick=()=>openDetail(CATALOG[(CATALOG.indexOf(current)+CATALOG.length-1)%CATALOG.length].id);
 $('start-quiz').onclick=()=>startQuiz('room');$('open-canteen').onclick=()=>canteenUI.open(activeRoom);$('general-quiz').onclick=()=>startQuiz('all');$('quiz-next').onclick=()=>quizUI.next();$('quiz-back').onclick=()=>$('quiz-dialog').close();$('sources-button').onclick=showSources;$('footer-credits').onclick=showSources;$('about-button').onclick=showAbout;
 $('avatar-button').onclick=openAvatar;$('account-button').onclick=()=>openAccount();
@@ -309,11 +325,11 @@ initializeScene({
  ready(){ready=true;clearTimeout(loadTimeout);$('scene-fallback').hidden=true;$('gallery-status').textContent='GALERIA 3D · SALA 01';$('enter-button').disabled=false;$('enter-button').textContent='Entrar no museu →';{const held=loadWallet().held;if(held&&menuItem(held))setHeldItem(menuItem(held).info.icon);}setMovement(false);applyMode(startMode);applyQuality(quality);},
  error:failed,detail:openDetail,quiz:()=>startQuiz('room'),canteen:()=>canteenUI.open(activeRoom),travel,lobby:leaveToLobby,finish:finishTour,
  nextMembers:id=>room(id)?members(id):[],
- narrate:p=>{current=find(p.id);narrator.load(current.narration,recordings[current.id]);narrator.play();},
+ narrate:p=>{npcUI.stopVoice();current=find(p.id);narrator.load(current.narration,recordings[current.id]);narrator.play();},
  location:p=>{if(p&&p.zone){renderRoute(p.zone);return;}$('current-location').textContent=p?.name||room(activeRoom).title;},
  prompt:pr=>{const box=$('interact-prompt');if(!pr||!entered){box.hidden=true;$('interact-button').classList.remove('ready');$('interact-button').textContent='Interagir';return;}$('interact-text').textContent=pr.text;$('interact-label').textContent=pr.action;$('interact-button').textContent=pr.action;$('interact-button').setAttribute('aria-label',pr.action+': '+pr.text);keyHint(pr.action);box.hidden=false;$('interact-button').classList.add('ready');},
- notice:toast,mode:m=>applyMode(m),
- xr:active=>{narrator.stop();if(active){document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('onboarding').hidden=true;}else if(entered)setMovement(true);}
+ notice:toast,mode:m=>applyMode(m),npc:id=>npcUI.open(id),
+ xr:active=>{narrator.stop();if(active){npcUI.close({reason:'xr'});document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('onboarding').hidden=true;}else if(entered)setMovement(true);}
 },members(1),{...room(1),name:room(1).title},{avatar:savedAvatar,mode:startMode,quality});
 supportsXR().then(s=>{if(s){$('vr-button').disabled=false;$('vr-button').textContent='Entrar em RV';}});window.addEventListener('pagehide',()=>narrator.stop());
 // Para testes e depuração no navegador (somente leitura).
@@ -323,7 +339,7 @@ window.GP_DEBUG={state:getVisitorState};
 // Foco linear dentro da janela aberta (ou da página), para setas do controle remoto e direcional.
 const FOCUSABLE='button:not([disabled]),a[href],input:not([disabled]):not([type=hidden]),select:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
 function focusables(root){return [...root.querySelectorAll(FOCUSABLE)].filter(e=>!e.closest('[hidden]')&&e.getClientRects().length);}
-function moveFocus(dir){const root=document.querySelector('dialog[open]')||document.body;const list=focusables(root);const n=nextFocusIndex(list.length,list.indexOf(document.activeElement),dir);if(n>=0){list[n].focus();list[n].scrollIntoView?.({block:'nearest',inline:'nearest'});}}
+function moveFocus(dir){const top=ui.top(),root=document.querySelector('dialog[open]')||(top&&top.kind!=='modal'&&$(top.id))||document.body;const list=focusables(root);const n=nextFocusIndex(list.length,list.indexOf(document.activeElement),dir);if(n>=0){list[n].focus();list[n].scrollIntoView?.({block:'nearest',inline:'nearest'});}}
 window.addEventListener('keydown',e=>{
  const d=document.querySelector('dialog[open]');
  // Tecla "voltar" de controles remotos fecha a janela aberta.
@@ -341,13 +357,13 @@ function pollGamepad(){
  const now=performance.now(),dt=Math.min(.1,(now-gpLast)/1000);gpLast=now;
  const cur=readGamepad(pads[0]),pressed=newlyPressed(gpPrev,cur);gpPrev=cur;
  if(pressed.length||cur.move.x||cur.move.y||cur.look.x||cur.look.y)gamepadMode();
- const dialog=document.querySelector('dialog[open]'),inScene=entered&&!dialog&&!travelling&&!isXR();
+ const dialog=document.querySelector('dialog[open]'),inScene=entered&&!dialog&&!travelling&&!isXR()&&!ui.blocksScene();
  if(inScene){
   setJoystick(cur.move.x,cur.move.y);lookBy(cur.look.x,cur.look.y,dt);
   if(cur.buttons.lt)zoomCamera(4*dt);if(cur.buttons.rt)zoomCamera(-4*dt);
   for(const b of pressed){
    if(b==='a')interact();else if(b==='y')applyMode(nextMode(getCameraMode()));
-   else if(b==='x'||b==='start')$('onboarding').hidden=!$('onboarding').hidden;
+   else if(b==='x'||b==='start')setHelp($('onboarding').hidden);
    else if(b==='lb')$('prev-view').click();else if(b==='rb')$('next-view').click();
    else if(b==='select')toggleFullscreen().catch(()=>{});
   }
@@ -360,7 +376,7 @@ function pollGamepad(){
  if(dir&&shouldRepeat(now-gpHeld.since,gpHeld.last)){gpHeld.last=now-gpHeld.since;moveFocus(dir);}
  for(const b of pressed){
   if(b==='a'){const el=document.activeElement;if(el&&el!==document.body&&el.matches(FOCUSABLE))el.click();else if(!entered&&!dialog&&!$('enter-button').disabled)$('enter-button').focus();}
-  else if(b==='b'){if(dialog)dialog.close();}
+  else if(b==='b'){if(dialog)dialog.close();else{const id=ui.escape();if(id)$(ESC_FOCUS[id])?.focus({preventScroll:true});}}
   else if(b==='start'&&!entered&&!dialog&&ready)startVisit();
  }
 }
