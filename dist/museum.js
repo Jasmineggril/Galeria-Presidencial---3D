@@ -46,7 +46,8 @@ bustReferencePanel.append(bustReferenceSummary,bustReferenceHeading,bustReferenc
 document.querySelector('.model-comparison').after(bustReferencePanel);
 bustReferencePanel.addEventListener('toggle',()=>{if(bustReferencePanel.open&&current)renderBustReference(current);});
 const link=(text,href)=>{const a=el('a',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;};
-function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
+// O aviso entra na camada superior (popover) para não ficar escondido atrás de uma janela aberta.
+function toast(text){const t=$('toast');t.textContent=text;t.hidden=false;try{if(t.matches(':popover-open'))t.hidePopover();t.showPopover?.();}catch{}clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true;try{t.hidePopover?.();}catch{}},4500);}
 function members(id){return CATALOG.filter(p=>p.room===id).map(p=>({...p,era:room(id).title,image:p.image||'assets/studies/'+p.id+'.webp',milestone:p.years,detail:p.regime+' · '+p.accession}));}
 registerCatalogBusts(CATALOG);
 function progress(){ $('visited-count').textContent=visited.size+' de '+CATALOG.length;document.querySelectorAll('[data-record]').forEach(n=>{n.dataset.visited=String(visited.has(n.dataset.record));}); }
@@ -128,10 +129,12 @@ $('guest-avatar').onclick=()=>openAvatar();$('profile-avatar-edit').onclick=()=>
 function reloadVisited(){visited.clear();(loadProgress().visited||[]).forEach(v=>visited.add(v));progress();renderRooms();}
 async function syncAfterLogin(){reloadVisited();const remote=await loadRemoteProgress();if(remote?.avatar){savedAvatar=saveAvatar(remote.avatar);applyVisitorAvatar(savedAvatar);}if(remote?.visited)remote.visited.forEach(v=>visited.add(v));progress();}
 
-function openDialog(d){if(!document.querySelector('dialog[open]'))d._opener=document.activeElement;document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==d)x.close();});setMovement(false);setJoystick(0,0);if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});d._cleaned=false;if(!d.open)d.showModal();}
+function openDialog(d){if(!document.querySelector('dialog[open]'))d._opener=document.activeElement;document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==d)x.close();});setMovement(false);setJoystick(0,0);if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});d._cleaned=false;if(!d.open){d.showModal();d.scrollTop=0;}}
 // A limpeza roda uma única vez por fechamento: pelo evento `close` e também logo após
 // close()/Esc, pois alguns navegadores só disparam `close` quando a página é desenhada.
-for(const d of document.querySelectorAll('dialog')){const nativeClose=d.close.bind(d);const cleanup=()=>{if(d._cleaned||d.open)return;d._cleaned=true;afterClose(d);};d.close=v=>{nativeClose(v);cleanup();};d.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>d.close());d.addEventListener('close',cleanup);d.addEventListener('cancel',()=>setTimeout(cleanup,0));d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}});}
+for(const d of document.querySelectorAll('dialog')){const nativeClose=d.close.bind(d);const cleanup=()=>{if(d._cleaned||d.open)return;d._cleaned=true;afterClose(d);};d.close=v=>{nativeClose(v);cleanup();};d.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>d.close());d.addEventListener('close',cleanup);d.addEventListener('cancel',()=>setTimeout(cleanup,0));
+ // Teclado virtual: o campo focado volta para o meio da janela depois que o teclado abre.
+ d.addEventListener('focusin',e=>{if(e.target.matches('input:not([type=checkbox]):not([type=radio]),textarea,select')&&matchMedia('(pointer:coarse)').matches)setTimeout(()=>e.target.scrollIntoView({block:'center',behavior:'auto'}),320);});d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}});}
 /* Busto 3D dentro da ficha: gira na frente de quem lê, com os botões ou arrastando. */
 let bustViewer=null;
 function turnBust(p,delta){bustViewer?.rotateBy(delta);if(p.room===activeRoom&&ready)rotateBust(p.id,delta);}

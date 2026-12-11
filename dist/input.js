@@ -100,3 +100,13 @@ export function afterDialogClose({ entered = false, dialogOpen = false, travelli
   if (entered) return travelling ? { resume: false, focus: null } : { resume: true, focus: 'scene' };
   return { resume: false, focus: openerConnected ? 'opener' : null };
 }
+
+/**
+ * Trava de acionamento: clique, toque, tecla e botão do controle dividem a mesma
+ * janela de tempo, para um único gesto nunca executar duas ações seguidas.
+ * Devolve uma função que responde true só para o primeiro pedido de cada janela.
+ */
+export function createInteractionLock(windowMs = 300, now = () => performance.now()) {
+  let last = -Infinity;
+  return () => { const t = now(); if (t - last < windowMs) return false; last = t; return true; };
+}

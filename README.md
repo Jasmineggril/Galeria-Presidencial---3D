@@ -422,10 +422,10 @@ O suporte depende do navegador e do dispositivo.
 - **Computador**: lista de salas à esquerda e galeria ao lado.
 - **Tablet e celular**: as salas viram uma faixa horizontal, e o menu do topo ganha rolagem própria, sem rolagem lateral da página.
 - **Celular deitado**: a galeria ocupa a altura da tela e os controles ficam compactos.
-- **Janelas**: nenhuma passa da largura da tela, mesmo em celulares de 320 px. Fichas, personagem, conta, quiz e cantina rolam por dentro, com as ações principais fixas no rodapé no celular.
+- **Janelas**: ficam sempre dentro da tela, de 320 px até monitores ultrawide, e rolam por dentro. No computador e no tablet, aparecem centralizadas na tela, e não no canvas 3D. No celular em pé, abrem como painel inferior. O × acompanha a rolagem no celular, e o fundo da página não rola com uma janela aberta. Só uma janela fica aberta por vez, e ao fechar o foco volta ao botão que a abriu. Detalhes em [`docs/melhorias-interface-2026-12.md`](docs/melhorias-interface-2026-12.md).
 - **Toque**: os botões têm pelo menos 44 × 44 px (em telas abaixo de 361 px, os três botões pequenos da cena ficam com 30 × 44 por falta de espaço), e as áreas seguras de telas com recorte são respeitadas.
 - **Cena**: câmera e renderização se ajustam ao redimensionar, girar o aparelho ou abrir o teclado virtual.
-- **TV e telas grandes**: interface maior e foco mais visível.
+- **TV e telas grandes**: interface maior e foco mais visível. O aumento depende da largura e da altura, então um ultrawide de 2560 × 1080 não recebe a escala de 4K.
 
 ## ♿ Acessibilidade
 
@@ -498,10 +498,11 @@ Executar os testes de integração do backend:
 node --test tests/backend.integration.test.js
 ```
 
-Na última execução, em 11/12/2026, `npm run check` passou os **103 testes**. A cobertura inclui:
+Na última execução, em 11/12/2026, `npm run check` passou os **112 testes**. A cobertura inclui:
 - catálogo, narração, modelos, movimento, câmeras, avatar e backend;
 - quizzes: estrutura das 60 questões, apoio nas fichas, sorteio, embaralhamento e pontuação;
-- interação: teclas, alcance e campos de texto;
+- interação: teclas, alcance, campos de texto e trava contra acionamento duplo;
+- janelas: posição, tamanho em telas grandes, botão de fechar, rodapé fixo e avisos acima das janelas;
 - progresso e isolamento entre contas;
 - moedas e cardápios: coerência entre data, moeda, produto e fonte, e preços marcados como ilustrativos;
 - carteira: compras, saldo, duplicidade e recompensas, também no servidor;

@@ -161,13 +161,13 @@ dialog.avatar-dialog[open],dialog.account-dialog[open]{display:block!important;g
 .touch-controls{padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right));padding-bottom:max(18px,env(safe-area-inset-bottom))}
 .scene-tools{padding-right:env(safe-area-inset-right)}
 /* TV e telas grandes: interface maior para ver de longe e foco bem visível. */
-@media (min-width:1600px){
+@media (min-width:1600px) and (min-height:860px){
  .gallery{height:min(86vh,1200px)}
  .scene-tools,.view-caption,.interact-prompt,.tour-progress,.gallery-label,.onboarding,.transition-veil>div,.toast,.audio-dock{zoom:1.3}
  dialog{zoom:1.15}
  :focus-visible{outline-width:4px;outline-offset:4px}
 }
-@media (min-width:2400px){
+@media (min-width:2400px) and (min-height:1300px){
  .scene-tools,.view-caption,.interact-prompt,.tour-progress,.gallery-label,.onboarding,.transition-veil>div,.toast,.audio-dock{zoom:1.8}
  dialog{zoom:1.6}
  body{font-size:20px}
@@ -372,3 +372,62 @@ dialog,dialog.detail-dialog,dialog.avatar-dialog,dialog.account-dialog,dialog.in
 /* Alvos de toque de 44 x 44 px nos botões estreitos da cena. Abaixo de 361 px não cabem
    na mesma linha dos modos de câmera e ficam com 30 x 44 (acima dos 24 px da WCAG 2.2). */
 @media (pointer:coarse) and (min-width:361px),(max-width:700px) and (min-width:361px){#help-button,#reset-view,#fullscreen-button{min-width:44px;min-height:44px}}
+
+/* ==== Janelas (pop-ups): posição, tamanho, rolagem e camadas — 12/2026 ====
+   As janelas são <dialog> modais: ficam na camada superior do navegador, acima do
+   canvas 3D e de qualquer z-index, e são posicionadas pela viewport, não pelo canvas. */
+:root{--dz:1;--dlg-gap:12px}
+@media (min-width:1600px) and (min-height:860px){:root{--dz:1.15}}
+@media (min-width:2400px) and (min-height:1300px){:root{--dz:1.6}}
+/* Com zoom, as medidas da janela são multiplicadas: os limites são divididos por --dz,
+   senão a janela passa da altura da tela em monitores grandes. */
+:root dialog[open]{position:fixed;inset:0;margin:auto;box-sizing:border-box;
+ max-height:calc((100dvh - 2 * var(--dlg-gap) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / var(--dz));
+ max-width:calc((100vw - 2 * var(--dlg-gap) - env(safe-area-inset-left) - env(safe-area-inset-right)) / var(--dz));
+ overflow:auto;overscroll-behavior:contain;scroll-padding-block:16px 24px}
+/* Rodapé fixo de ações: o item focado por Tab não pode ficar escondido atrás dele. */
+:root dialog[open]:has(.quiz-actions),:root dialog[open]:has(.dialog-footer){scroll-padding-block-end:104px}
+/* O fundo não rola enquanto há janela aberta; a barra de rolagem não some, então nada pula. */
+html{scrollbar-gutter:stable}
+html:has(dialog[open]){overflow:hidden}
+dialog::backdrop{background:#10251fd0}
+@supports (backdrop-filter:blur(2px)){dialog::backdrop{backdrop-filter:blur(3px)}}
+/* Abertura discreta; sem animação para quem pede menos movimento. */
+@keyframes gp-dialog-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes gp-sheet-in{from{transform:translateY(32px);opacity:.4}to{transform:none;opacity:1}}
+dialog[open]{animation:gp-dialog-in .18s ease-out}
+
+/* Celular em pé: painel inferior (bottom sheet), alcançável com o polegar. */
+@media (max-width:600px) and (min-height:480px){
+ :root dialog[open]{inset:auto 0 0 0;margin:0;width:100%;max-width:100%;
+  max-height:calc(100dvh - 10px - env(safe-area-inset-top));border-radius:18px 18px 0 0;
+  box-shadow:0 -10px 40px #10251f55;animation-name:gp-sheet-in}
+ /* Alça visual do painel. */
+ :root dialog[open]::before{content:"";position:absolute;top:7px;left:50%;width:42px;height:5px;margin-left:-21px;border-radius:3px;background:#cfc7b4;z-index:4;pointer-events:none}
+}
+@media (prefers-reduced-motion:reduce){dialog[open]{animation:none}}
+
+/* Toast de aviso: por cima das janelas (camada superior via popover), e acima da área segura. */
+.toast[popover]{inset:auto auto calc(24px + env(safe-area-inset-bottom)) 50%;margin:0;border:0;transform:translateX(-50%);color:#fff;background:var(--ink);overflow:visible}
+.toast[popover]:not(:popover-open){display:none}
+
+/* Botões: estado pressionado e desabilitado bem visíveis, iguais no mouse, teclado e toque. */
+button:not(:disabled):active,.tool-button:not(:disabled):active{transform:translateY(1px) scale(.98)}
+button:disabled,button[aria-disabled=true]{opacity:.55;cursor:not-allowed;filter:saturate(.4)}
+@media (prefers-reduced-motion:reduce){button:active{transform:none!important}}
+.touch-actions #interact-button{transition:background-color .15s,box-shadow .15s,color .15s}
+.touch-actions #interact-button.ready:focus-visible{outline-color:#fff}
+/* Inventário da cantina: "Guardar"/"Segurar" com área de clique de pelo menos 32 px no desktop. */
+#canteen-inventory .text-button.inline{display:inline-block;min-height:32px;padding:4px 6px;line-height:24px}
+/* Textos longos (nomes, fontes, URLs) quebram dentro das janelas em vez de vazar. */
+dialog p,dialog li,dialog h2,dialog h3,dialog a{overflow-wrap:anywhere}
+/* Janela de informações (fontes, sobre, fim do percurso): "Fechar" sempre ao alcance no rodapé. */
+.info-dialog{padding-bottom:0}
+.info-dialog .dialog-footer{position:sticky;bottom:0;z-index:2;display:flex;justify-content:flex-end;margin-top:20px;padding:10px 0 max(14px,env(safe-area-inset-bottom));background:var(--paper,#f6f3eb);border-top:1px solid #d9d5c8;box-shadow:-48px 0 0 var(--paper,#f6f3eb),48px 0 0 var(--paper,#f6f3eb)}
+.info-dialog .dialog-footer .text-button{min-height:44px;min-width:96px;padding:0 18px;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+/* Celular (em pé ou deitado): o × acompanha a rolagem e fica sempre no topo da janela. */
+@media (max-width:600px) and (min-height:480px),(orientation:landscape) and (max-height:560px){
+ :root dialog[open]>.close-dialog{position:sticky;top:8px;float:right;margin:8px 8px -4px 6px;z-index:5;border-radius:50%;box-shadow:0 2px 10px #10251f40}
+ /* Ficha, avatar e conta começam com foto ou faixa escura: o × flutua por cima, sem empurrar nada. */
+ :root dialog.detail-dialog[open]>.close-dialog{margin-bottom:-52px}
+}
