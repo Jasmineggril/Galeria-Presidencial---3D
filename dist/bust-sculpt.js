@@ -8,7 +8,7 @@
  * Floriano (sala 1) foram o piloto com revisão manual mais detalhada; os demais
  * usam o mesmo processo e aguardam revisão individual.
  *
- * Os GLB antigos em assets/busts/ continuam preservados e não são alterados.
+ * Os GLB antigos ficam em modelos-legados/ (fora do site publicado) e não são alterados.
  * Não há modelos ou texturas externas: toda a geometria é gerada aqui.
  */
 export const BUST_VERSION = 'v2';

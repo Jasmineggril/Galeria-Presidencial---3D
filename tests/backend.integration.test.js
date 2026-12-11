@@ -189,6 +189,24 @@ test('concurrent signups same email no duplicate', async () => {
   assert.ok(statuses.includes(409));
 });
 
+test('JSON inválido responde 400 e envio grande demais responde 413', async () => {
+  const bad = await fetch(baseUrl + '/auth/recover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{ quebrado' });
+  assert.equal(bad.status, 400);
+  const big = await fetch(baseUrl + '/auth/recover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'x'.repeat(1.2e6) }) });
+  assert.equal(big.status, 413);
+  const health = await request('GET', '/health');
+  assert.equal(health.status, 200);
+});
+
+test('arquivo de dados guarda só o hash dos tokens de sessão', async () => {
+  const db = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+  assert.ok(db.sessions.length > 0);
+  for (const s of db.sessions) {
+    assert.equal(s.token, undefined);
+    assert.match(s.tokenHash, /^[0-9a-f]{64}$/);
+  }
+});
+
 test('corrupted db preserved', async () => {
   // write corrupt data
   fs.writeFileSync(dataFile, '{ broken json');

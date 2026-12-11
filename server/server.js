@@ -110,13 +110,33 @@ function sendJson(req, res, status, body) {
   else res.end();
 }
 
+function httpError(status, message) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
+const MAX_BODY_BYTES = 1e6;
+
 function parseBody(req) {
   return new Promise((resolve, reject) => {
     let raw = '';
-    req.on('data', c => { raw += c; if (raw.length > 1e6) req.destroy(); });
+    let tooLarge = false;
+    req.on('data', c => {
+      if (tooLarge) return;
+      raw += c;
+      if (raw.length > MAX_BODY_BYTES) {
+        tooLarge = true;
+        raw = '';
+        // Para de ler o envio, mas mantém a conexão para responder 413.
+        req.pause();
+        reject(httpError(413, 'Envio grande demais.'));
+      }
+    });
     req.on('end', () => {
+      if (tooLarge) return;
       if (!raw) return resolve({});
-      try { resolve(JSON.parse(raw)); } catch (e) { reject(e); }
+      try { resolve(JSON.parse(raw)); } catch (e) { reject(httpError(400, 'JSON inválido.')); }
     });
     req.on('error', reject);
   });
@@ -128,13 +148,36 @@ function tokenFromReq(req) {
   return m ? m[1] : null;
 }
 
-function getSession(data, token) {
+// O arquivo de dados guarda só o hash do token de sessão, como já acontece com
+// o token de recuperação de senha. Registros antigos com `token` em texto puro
+// continuam aceitos até expirarem.
+function findSession(sessions, token) {
   if (!token) return null;
-  const s = (data.sessions || []).find(x => x.token === token && !x.revoked);
-  if (!s) return null;
+  const tokenHash = hashToken(token);
+  return (sessions || []).find(x => x.tokenHash === tokenHash || (x.token && x.token === token)) || null;
+}
+
+function getSession(data, token) {
+  const s = findSession(data.sessions, token);
+  if (!s || s.revoked) return null;
   if (s.expiresAt && new Date(s.expiresAt) < new Date()) return null;
   return s;
 }
+
+const SESSION_TTL_MS = 7 * 24 * 3600 * 1000;
+
+// Cria uma sessão e descarta as expiradas ou encerradas, para o arquivo não crescer sem limite.
+function createSession(data, userId) {
+  const now = new Date();
+  data.sessions = (data.sessions || []).filter(s => !s.revoked && !(s.expiresAt && new Date(s.expiresAt) < now));
+  const token = crypto.randomBytes(32).toString('hex');
+  data.sessions.push({ tokenHash: hashToken(token), userId, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + SESSION_TTL_MS).toISOString() });
+  return token;
+}
+
+// Hash usado quando o e-mail não existe, para o login levar o mesmo tempo
+// e não revelar quais e-mails estão cadastrados.
+const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
 
 function isAdmin(user) {
   return !!user && user.role === 'admin';
@@ -144,6 +187,8 @@ function rateLimitMap() { return (rateLimitMap._m ||= new Map()); }
 function checkRateLimit(key, max = 10, windowMs = 60000) {
   const map = rateLimitMap();
   const now = Date.now();
+  // Limpa janelas vencidas de vez em quando, para o mapa não crescer sem limite.
+  if (map.size > 1000) for (const [k, e] of map) if (now > e.reset) map.delete(k);
   const entry = map.get(key) || { count: 0, reset: now + windowMs };
   if (now > entry.reset) { entry.count = 0; entry.reset = now + windowMs; }
   entry.count++;
@@ -198,8 +243,7 @@ const server = http.createServer(async (req, res) => {
         }
         const user = { id: crypto.randomUUID(), name, email, passwordHash: hashPassword(password), createdAt: new Date().toISOString(), role: 'visitor' };
         fresh.users.push(user);
-        const token = crypto.randomBytes(32).toString('hex');
-        fresh.sessions.push({ token, userId: user.id, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString() });
+        const token = createSession(fresh, user.id);
         writeData(fresh);
         sendJson(req, res, 200, { ok: true, session: { access_token: token, user: { id: user.id, email: user.email, user_metadata: { display_name: user.name, role: user.role } } } });
       });
@@ -217,14 +261,15 @@ const server = http.createServer(async (req, res) => {
       const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
       const user = data.users.find(u => u.email === email);
-      if (!user || !verifyPassword(password, user.passwordHash)) {
+      // Verifica a senha mesmo sem usuário, para a resposta levar o mesmo tempo.
+      const passwordOk = verifyPassword(password, user ? user.passwordHash : DUMMY_PASSWORD_HASH);
+      if (!user || !passwordOk) {
         sendJson(req, res, 401, { ok: false, message: 'E-mail ou senha inválidos.' });
         return;
       }
       await withWriteLock(async () => {
         const fresh = readData();
-        const token = crypto.randomBytes(32).toString('hex');
-        fresh.sessions.push({ token, userId: user.id, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString() });
+        const token = createSession(fresh, user.id);
         writeData(fresh);
         sendJson(req, res, 200, { ok: true, session: { access_token: token, user: { id: user.id, email: user.email, user_metadata: { display_name: user.name, role: user.role } } } });
       });
@@ -236,7 +281,7 @@ const server = http.createServer(async (req, res) => {
       const token = tokenFromReq(req);
       await withWriteLock(async () => {
         const fresh = readData();
-        const s = (fresh.sessions || []).find(x => x.token === token);
+        const s = findSession(fresh.sessions, token);
         if (s) { s.revoked = true; writeData(fresh); }
       });
       sendJson(req, res, 200, { ok: true });
@@ -410,6 +455,12 @@ const server = http.createServer(async (req, res) => {
 
     sendJson(req, res, 404, { ok: false, message: 'Rota não encontrada.' });
   } catch (e) {
+    if (e && (e.status === 400 || e.status === 413)) {
+      // Erro do envio (JSON inválido ou grande demais): responde e encerra a conexão.
+      res.setHeader('Connection', 'close');
+      sendJson(req, res, e.status, { ok: false, message: e.message });
+      return;
+    }
     console.error('Erro interno:', e?.message || e);
     sendJson(req, res, 500, { ok: false, message: 'Erro interno do servidor.' });
   }

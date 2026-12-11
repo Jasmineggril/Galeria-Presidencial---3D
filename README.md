@@ -50,7 +50,7 @@ O museu permite conhecer o acervo pela circulação nas salas ou pelo acesso dir
 | Web Speech API | Narração alternativa pela voz do navegador |
 | Gamepad API | Controles de videogame |
 | ElevenLabs | Produção das gravações de narração (fora do site) |
-| GLB/glTF | Modelos tridimensionais da versão anterior dos bustos |
+| GLB/glTF | Modelos tridimensionais da versão anterior dos bustos (guardados em `modelos-legados/`, fora do site publicado) |
 | LocalStorage | Preferências, progresso, quizzes e carteira do convidado |
 | Node.js | Backend opcional e testes automatizados (`node:test`) |
 | Python | Servidor HTTP simples para desenvolvimento |
@@ -465,15 +465,16 @@ Esses recursos não equivalem a uma certificação de conformidade. A acessibili
 | `dist/avatar.js` | Opções e persistência da aparência |
 | `dist/avatar-model.js` | Montagem do personagem 3D |
 | `dist/bust-sculpt.js` | Bustos procedurais atuais |
-| `dist/bustos-referencias/` | Conceitos visuais 2D |
-| `dist/assets/` | Retratos, modelos, prévias, áudios e créditos |
+| `dist/bustos-referencias/` | Conceitos visuais 2D (pranchas em WebP) |
+| `dist/assets/` | Retratos, prévias, áudios e créditos |
 | `dist/account.js` | Integração de contas |
 | `dist/progress.js` | Progresso da visita, separado por convidado ou conta |
 | `dist/admin.html` | Interface administrativa |
 | `server/server.js` | API opcional |
 | `tests/` | Testes automatizados |
 | `scripts/` | Utilitários de desenvolvimento |
-| `docs/` | Documentação complementar e capturas de tela |
+| `docs/` | Documentação complementar, roteiros de narração, dados públicos e capturas de tela |
+| `modelos-legados/` | Modelos GLB da versão anterior dos bustos, não publicados; usados só pelos testes |
 
 `dist/content.js` e `dist/app.js` são a primeira versão, com cinco peças, mantida como referência e não usada pelo `index.html`.
 
@@ -497,7 +498,7 @@ Executar os testes de integração do backend:
 node --test tests/backend.integration.test.js
 ```
 
-Na última execução, em 29/11/2026, `npm run check` passou os **96 testes**. A cobertura inclui:
+Na última execução, em 11/12/2026, `npm run check` passou os **98 testes**. A cobertura inclui:
 - catálogo, narração, modelos, movimento, câmeras, avatar e backend;
 - quizzes: estrutura das 60 questões, apoio nas fichas, sorteio, embaralhamento e pontuação;
 - interação: teclas, alcance e campos de texto;
@@ -527,7 +528,7 @@ Consulte:
 - `dist/assets/credits.json`.
 - `dist/assets/source-audit.json`.
 - `dist/public-data.js`.
-- `dist/DADOS_PUBLICOS.md`.
+- `docs/DADOS_PUBLICOS.md`.
 - Fontes individuais do catálogo.
 - Fontes das cantinas e moedas em `dist/history-data.js`.
 
