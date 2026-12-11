@@ -207,6 +207,21 @@ test('arquivo de dados guarda só o hash dos tokens de sessão', async () => {
   }
 });
 
+test('sessão expirada é recusada e sessão válida é aceita pelo hash do token', async () => {
+  const crypto = await import('node:crypto');
+  const db = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+  const userId = db.users[0].id;
+  const hash = t => crypto.createHash('sha256').update(t).digest('hex');
+  const valid = 'token-valido-de-teste', expired = 'token-expirado-de-teste';
+  db.sessions.push({ tokenHash: hash(valid), userId, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3600e3).toISOString() });
+  db.sessions.push({ tokenHash: hash(expired), userId, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() - 1000).toISOString() });
+  fs.writeFileSync(dataFile, JSON.stringify(db, null, 2));
+  assert.equal((await request('GET', '/me', null, { Authorization: 'Bearer ' + valid })).status, 200);
+  assert.equal((await request('GET', '/me', null, { Authorization: 'Bearer ' + expired })).status, 401);
+  assert.equal((await request('GET', '/wallet', null, { Authorization: 'Bearer ' + expired })).status, 401);
+  assert.equal((await request('PUT', '/progress', { visited: [] }, { Authorization: 'Bearer ' + expired })).status, 401);
+});
+
 test('corrupted db preserved', async () => {
   // write corrupt data
   fs.writeFileSync(dataFile, '{ broken json');
