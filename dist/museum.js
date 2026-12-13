@@ -20,9 +20,10 @@ import {createGuideUI} from './guide-ui.js';
 import {createObjectUI} from './object-ui.js';
 import {createTourUI} from './tour-ui.js';
 import {loadPrefs,savePrefs,normalizePrefs,DEFAULT_PREFS,wantsReducedMotion,effectiveVolume,transitionTiming} from './prefs.js';
+import {createQualityManager,detectCapabilities,normalizeMode,EXPERIENCE_MODES,MODE_LABELS,LEVEL_LABELS} from './quality.js';
 import {createFpsMeter} from './fps.js';
 import {CAMERA_LABELS,nextMode} from './camera-rig.js';
-import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,guideGesture,goToObject,goToGuide,setReducedMotion,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState,lookBy,zoomCamera,setHeldItem,setInputGate} from './scene.js';
+import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,guideGesture,goToObject,goToGuide,setReducedMotion,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,pauseScene,resumeScene,setJoystick,interact,getVisitorState,lookBy,zoomCamera,setHeldItem,setInputGate,getQualityInfo} from './scene.js';
 import {createSurfaceManager,createNoticeQueue} from './ui-layers.js';
 import {afterDialogClose} from './input.js';
 import {readGamepad,newlyPressed,menuDirection,nextFocusIndex,shouldRepeat} from './gamepad.js';
@@ -82,7 +83,7 @@ function startPreview(){
  const loop=now=>{if(!preview)return;const dt=Math.min(.05,(now-preview.last)/1000);preview.last=now;if(!reducedMotion)preview.angle+=dt*.35;if(preview.model){preview.model.group.rotation.y=preview.angle;preview.model.update(dt,0);}renderer.render(scene3,cam);preview.raf=requestAnimationFrame(loop);};
  preview.raf=requestAnimationFrame(loop);
 }
-function refreshPreviewModel(){if(!preview){renderAvatarPreview($('avatar-preview'),currentAvatar);return;}if(preview.model){preview.scene.remove(preview.model.group);preview.model.dispose();}preview.model=buildAvatar(window.AFRAME.THREE,currentAvatar);preview.scene.add(preview.model.group);}
+function refreshPreviewModel(){if(!preview||!window.AFRAME?.THREE){if(!preview)renderAvatarPreview($('avatar-preview'),currentAvatar);return;}if(preview.model){preview.scene.remove(preview.model.group);preview.model.dispose();}preview.model=buildAvatar(window.AFRAME.THREE,currentAvatar);preview.scene.add(preview.model.group);}
 function stopPreview(){if(!preview)return;cancelAnimationFrame(preview.raf);preview.model?.dispose();preview.floor.geometry.dispose();preview.floor.material.dispose();preview.renderer.dispose();preview.renderer.forceContextLoss?.();preview=null;}
 function optionGroup(container,labelText,group,field){
  const fs=el('fieldset',undefined,'option-group-wrapper');fs.append(el('legend',labelText));
@@ -128,7 +129,7 @@ for(const d of document.querySelectorAll('dialog')){const nativeClose=d.close.bi
  d.addEventListener('focusin',e=>{if(e.target.matches('input:not([type=checkbox]):not([type=radio]),textarea,select')&&matchMedia('(pointer:coarse)').matches)setTimeout(()=>e.target.scrollIntoView({block:'center',behavior:'auto'}),320);});d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}});}
 /* Busto 3D dentro da ficha: gira na frente de quem lê, com os botões ou arrastando. */
 let bustViewer=null;
-function turnBust(p,delta){bustViewer?.rotateBy(delta);if(p.room===activeRoom&&ready)rotateBust(p.id,delta);}
+function turnBust(p,delta){bustViewer?.rotateBy(delta);if(p.room===activeRoom&&in3D())rotateBust(p.id,delta);}
 function openBustViewer(p){
  closeBustViewer();const box=$('bust-viewer');box.replaceChildren();
  const T=window.AFRAME?.THREE;const canvas=document.createElement('canvas');let gl=null;try{gl=T&&(canvas.getContext('webgl2')||canvas.getContext('webgl'));}catch{}
@@ -180,7 +181,7 @@ function renderRooms(){
  $('rooms-list').replaceChildren();ROOMS.forEach(r=>{const b=el('button',undefined,'room-button'+(r.id===activeRoom?' active':''));b.setAttribute('aria-label','Sala '+r.id+' — '+r.title);b.setAttribute('aria-pressed',String(r.id===activeRoom));const badge=quizBadge(loadProgress().quizResults?.['sala-'+r.id]);b.append(el('b',pad2(r.id)),el('strong',r.title),el('small',r.years+(badge.mastered?' · ★ domínio':badge.completed?' · ✓ quiz feito':'')));if(badge.completed)b.setAttribute('aria-label','Sala '+r.id+' — '+r.title+(badge.mastered?'. Quiz: domínio do conteúdo':'. Quiz concluído'));b.onclick=()=>changeRoom(r.id);$('rooms-list').append(b);});
  const r=room(activeRoom);$('room-title').textContent=r.title;$('room-dates').textContent=r.years+' · '+members(activeRoom).length+' PRESIDENTES';$('room-description').textContent=r.description+(activeRoom===4?' A ficha de Vargas também aparece no filtro desta sala para contextualizar seu retorno em 1951.':activeRoom===5?' A ficha de Mazzilli também aparece no filtro desta sala pela interinidade de 1964.':'');$('room-label').textContent='SALA '+pad2(activeRoom);$('current-location').textContent=r.title;renderRoute('hall');
 }
-function changeRoom(id,filter=true,arrival='entry'){if(!room(id))return;detailRequest++;narrator.stop();document.querySelectorAll('dialog[open]').forEach(d=>d.close());activeRoom=id;viewIndex=-1;renderRooms();explorer.award({type:'room',room:id});if(ready){switchRoom(members(id),{...room(id),name:room(id).title},{arrival});if(entered&&!travelling)setMovement(true);$('gallery-status').textContent='GALERIA 3D · SALA '+pad2(id);}if(filter){$('search').value='';$('room-filter').value=String(id);renderCollection();} }
+function changeRoom(id,filter=true,arrival='entry'){if(!room(id))return;detailRequest++;narrator.stop();document.querySelectorAll('dialog[open]').forEach(d=>d.close());activeRoom=id;viewIndex=-1;renderRooms();explorer.award({type:'room',room:id});if(in3D()){switchRoom(members(id),{...room(id),name:room(id).title},{arrival});if(entered&&!travelling)setMovement(true);$('gallery-status').textContent='GALERIA 3D · SALA '+pad2(id);}else if(mode2d){$('gallery-status').textContent='MODO 2D · SALA '+pad2(id);}if(filter){$('search').value='';$('room-filter').value=String(id);renderCollection();} }
 async function travel({room:to,arrival,via}){
  if(travelling||!room(to))return;travelling=true;narrator.stop();setMovement(false);setJoystick(0,0);
  const r=room(to),veil=$('transition-veil');
@@ -205,17 +206,109 @@ async function travel({room:to,arrival,via}){
 function applyMode(mode){const m=setCameraMode(mode);store.set('gp.camera',m);document.querySelectorAll('[data-camera]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.camera===m)));$('camera-cycle').textContent=m==='first'?'1ª':m==='third'?'3ª':'ALTO';$('camera-cycle').setAttribute('aria-label','Câmera: '+CAMERA_LABELS[m]+'. Tocar para trocar');if(entered)toast('Câmera: '+CAMERA_LABELS[m]+(m==='iso'?' · clique no chão para caminhar':''));}
 document.querySelectorAll('[data-camera]').forEach(b=>b.onclick=()=>applyMode(b.dataset.camera));
 $('camera-cycle').onclick=()=>applyMode(nextMode(getCameraMode()));
-let quality=store.get('gp.quality')||(matchMedia('(pointer: coarse)').matches?'baixa':'alta');
-function applyQuality(q){quality=setQuality(q);store.set('gp.quality',quality);$('quality-button').textContent='Qualidade: '+quality;}
-$('quality-button').onclick=()=>applyQuality(quality==='alta'?'baixa':'alta');
+/* ---------------- Modos de experiência: Automático, Completo 3D, Leve 3D e 2D */
+// O modo fica em gp.prefs.v1.mode; gp.quality continua registrando o nível
+// gráfico aplicado ('alta'|'baixa') por compatibilidade com versões antigas.
+const caps=detectCapabilities();
+const qm=createQualityManager({mode:normalizeMode(prefs.mode),caps});
+let quality=qm.level==='light'?'baixa':'alta';
+let sceneStarted=false,sceneStarting=false,mode2d=false,offerOpen=false;
+function in3D(){return sceneStarted&&!mode2d;}
+function levelNow(){return mode2d?'2d':quality==='alta'?'full':'light';}
+function updateQualityButton(){const m=MODE_LABELS[qm.mode]||MODE_LABELS.auto;$('quality-button').textContent='Modo: '+m;$('quality-button').setAttribute('aria-label','Modo de experiência: '+m+'. Tocar para trocar');}
+updateQualityButton();
+/** Aplica um nível de renderização (o modo e a decisão continuam no gerenciador). */
+function applyLevel(level,{rebuild=false,reason=''}={}){
+ if(level==='2d'){enter2D(reason);return;}
+ exit2D();
+ quality=level==='light'?'baixa':'alta';
+ store.set('gp.quality',quality);
+ if(sceneStarted)setQuality(quality,{rebuild,detail:qm.detail});
+ updateQualityButton();
+}
+/** Modo escolhido pelo visitante (configurações ou botão "Modo" no menu "⋯"). */
+function setExperienceMode(mode){
+ const m=normalizeMode(mode),changed=m!==qm.mode;
+ const s=qm.setMode(m);
+ if(m==='2d')enter2D('Você escolheu o modo 2D acessível nas configurações.');
+ else{applyLevel(s.level,{rebuild:sceneStarted});if(!sceneStarted&&!sceneStarting)boot3D();}
+ fillSettings();updateQualityButton();
+ if(changed)toast('Modo de experiência: '+MODE_LABELS[m]+'.');
+}
+/* Modo 2D acessível: a cena 3D fica pausada (ou nem inicia) e todo o conteúdo
+   textual — seis salas, 36 fichas, linha do tempo, quiz, cantina, moedas,
+   fontes, diálogos e passaporte — continua funcionando. */
+function enter2D(reason=''){
+ if(mode2d)return;
+ mode2d=true;document.documentElement.classList.add('mode-2d');
+ $('mode2d-panel').hidden=false;$('mode2d-back').hidden=qm.mode==='2d'||!caps.webgl;
+ $('mode2d-reason').textContent=reason;
+ setMovement(false);setJoystick(0,0);
+ if(sceneStarted)pauseScene();
+ ready=true;clearTimeout(loadTimeout);
+ $('gallery-status').textContent='MODO 2D · SALA '+pad2(activeRoom);
+ updateQualityButton();
+}
+function exit2D(){
+ if(!mode2d)return;
+ mode2d=false;document.documentElement.classList.remove('mode-2d');
+ $('mode2d-panel').hidden=true;
+ if(sceneStarted){resumeScene();if(entered&&!travelling)setMovement(true);}
+ $('gallery-status').textContent=sceneStarted?'GALERIA 3D · SALA '+pad2(activeRoom):'ACERVO ACESSÍVEL EM TEXTO';
+ updateQualityButton();
+}
+$('mode2d-collection').onclick=()=>{$('collection').scrollIntoView({behavior:reducedMotion?'auto':'smooth'});};
+$('mode2d-back').onclick=()=>{
+ if(!caps.webgl){toast('Este navegador não oferece WebGL: o modo 2D acessível continua disponível.');return;}
+ const s=qm.resume();
+ if(s.level==='2d'){toast('Sem WebGL não há sala 3D. O acervo em texto continua disponível.');return;}
+ applyLevel(s.level,{rebuild:sceneStarted});
+ if(!sceneStarted&&!sceneStarting)boot3D();
+ fillSettings();toast('Sala 3D reativada no modo '+LEVEL_LABELS[s.level]+'.');
+};
+/* Menu "⋯": o botão de modo percorre Automático → Completo → Leve → 2D. */
+$('quality-button').onclick=()=>{const order=['auto','full','light','2d'];setExperienceMode(order[(order.indexOf(qm.mode)+1)%order.length]);};
+/* Medição contínua do modo Automático: uma amostra por quadro, decisão no
+   máximo a cada poucos segundos, nada durante os primeiros 8 s. */
+let autoRaf=0;
+function autoTick(t){
+ autoRaf=requestAnimationFrame(autoTick);
+ if(qm.mode!=='auto'||!sceneStarted||mode2d)return;
+ const d=qm.frame(t);
+ if(!d)return;
+ if(d.type==='detail'){setQuality(quality,{detail:qm.detail});return;}
+ if(d.type==='level'){applyLevel(d.level);toast('Desempenho estável: o museu voltou ao nível Completo.');return;}
+ if(d.type==='offer')offerLevel(d);
+}
+/** Oferta de nível com consentimento: o modo Automático nunca muda sozinho
+ * de nível para baixo — ele pergunta e registra a recusa. */
+function offerLevel(d){
+ if(offerOpen)return;offerOpen=true;
+ const light=d.level==='light';
+ info(light?'O aparelho está com pouco desempenho':'Desempenho muito baixo nesta sala',root=>{
+  root.append(el('p',light
+   ? 'Os quadros ficaram abaixo de '+Math.round(d.fps)+' por segundo mesmo com a resolução reduzida. O Modo Leve 3D mantém as seis salas, os bustos e todas as atividades, com menos pixels e luzes.'
+   : 'Os quadros continuaram abaixo de '+Math.round(d.fps)+' por segundo no Modo Leve. O modo 2D acessível dispensa a placa de vídeo e mantém acervo, salas, fichas, quizzes, cantina, guias e passaporte.'));
+  const row=el('div',undefined,'narration-controls');
+  const yes=el('button',light?'Ativar o Modo Leve 3D':'Usar o modo 2D acessível','primary');
+  yes.onclick=()=>{$('info-dialog').close();const s=qm.accept(d.level);applyLevel(s.level,{rebuild:sceneStarted,reason:'Os quadros ficaram abaixo de '+Math.round(d.fps)+' por segundo e você optou pelo modo 2D acessível.'});fillSettings();toast(light?'Modo Leve 3D ativo. Você pode voltar pelas configurações.':'Modo 2D acessível ativo. A sala 3D fica pausada.');};
+  const no=el('button',light?'Continuar no Completo 3D':'Continuar no Leve 3D');
+  no.onclick=()=>{$('info-dialog').close();qm.reject(d.level);toast('Certo. O modo Automático continua medindo e não repete esta sugestão nesta visita.');};
+  row.append(yes,no);root.append(row);
+  root.append(el('p','A escolha fica salva neste navegador e pode ser alterada em Configurações → Modo de experiência.'));
+ });
+}
+$('info-dialog').addEventListener('close',()=>{offerOpen=false;});
 
 // Instrução de interação conforme o dispositivo em uso: teclado, toque ou controle.
 let lastAction='Interagir';
 function keyHint(action=lastAction){lastAction=action;const touchOnly=matchMedia('(pointer: coarse)').matches&&!matchMedia('(any-pointer: fine)').matches;$('interact-keys').textContent=document.documentElement.classList.contains('gamepad')?'A — '+action:touchOnly?'Toque em “'+action+'”':'Espaço / Enter — '+action;}
-function startVisit(tutorial=true){if(!ready){$('collection').scrollIntoView({behavior:'smooth'});return;}entered=true;explorer.award({type:'room',room:activeRoom});$('entry-overlay').hidden=true;$('scene-tools').hidden=false;$('mobile-move').hidden=false;$('touch-controls').hidden=false;$('onboarding').hidden=!tutorial;setMovement(true);$('scene-container').focus({preventScroll:true});}
+function startVisit(tutorial=true){if(!ready){$('collection').scrollIntoView({behavior:'smooth'});return;}entered=true;explorer.award({type:'room',room:activeRoom});$('entry-overlay').hidden=true;
+ if(mode2d){$('scene-tools').hidden=true;$('mobile-move').hidden=true;$('touch-controls').hidden=true;$('onboarding').hidden=true;$('mode2d-panel').hidden=false;$('collection').scrollIntoView({behavior:reducedMotion?'auto':'smooth'});return;}
+ $('scene-tools').hidden=false;$('mobile-move').hidden=false;$('touch-controls').hidden=false;$('onboarding').hidden=!tutorial;setMovement(true);$('scene-container').focus({preventScroll:true});}
 function leaveToLobby(){narrator.stop();entered=false;setMovement(false);setJoystick(0,0);$('interact-prompt').hidden=true;$('touch-controls').hidden=true;$('mobile-move').hidden=true;$('scene-tools').hidden=true;$('onboarding').hidden=true;if(activeRoom!==1)changeRoom(1);else goHome();$('entry-overlay').hidden=false;$('enter-button').focus();}
 function finishTour(){info('Você concluiu o percurso.',root=>{root.append(el('p','Você percorreu as seis salas da República. Revise o que viu no quiz geral ou volte à entrada para recomeçar.'),el('p',visited.size+' de '+CATALOG.length+' fichas abertas nesta visita.'));const a=el('div',undefined,'narration-controls');const q=el('button','Revisão geral →','primary');q.onclick=()=>startQuiz('all');const pass=el('button','🏆 Ver meu passaporte');pass.onclick=()=>explorer.openRanking('passport');const back=el('button','Voltar à entrada do museu');back.onclick=()=>{$('info-dialog').close();travel({room:1,arrival:'entry',via:'elevator'});};a.append(q,pass,back);root.append(a);});}
-function observe(p){narrator.stop();if(p.room!==activeRoom)changeRoom(p.room);if(ready){startVisit(false);goTo(p.id);document.querySelector('.gallery').scrollIntoView({behavior:'smooth'});}else{openDetail(p.id);toast('A sala 3D está indisponível neste dispositivo. A ficha e a narração continuam acessíveis.');}}
+function observe(p){narrator.stop();if(p.room!==activeRoom)changeRoom(p.room);if(in3D()){startVisit(false);goTo(p.id);document.querySelector('.gallery').scrollIntoView({behavior:'smooth'});}else{openDetail(p.id);toast(mode2d?'Modo 2D acessível: a sala 3D está pausada. A ficha e a narração continuam disponíveis.':'A sala 3D está indisponível neste dispositivo. A ficha e a narração continuam acessíveis.');}}
 function renderCollection(){const term=normalize($('search').value.trim()),filter=$('room-filter').value;const matches=CATALOG.filter(p=>(filter==='all'||String(p.room)===filter||p.relatedRooms?.some(r=>String(r)===filter))&&normalize(p.name+' '+p.summary+' '+room(p.room).title).includes(term));$('collection-grid').replaceChildren();
  matches.forEach(p=>{const article=el('article',undefined,'collection-card');article.dataset.record=p.id;article.append(el('span','SALA '+pad2(p.room)+' / '+room(p.room).title,'card-num'));const image=el('img');image.src=p.image||'assets/studies/'+p.id+'.webp';image.alt=p.image?'Retrato histórico de '+p.name:'Prévia do busto 3D estilizado e provisório de '+p.name;image.loading='lazy';image.width=480;image.height=600;image.className='card-photo';article.append(image,el('span',p.image?'RETRATO HISTÓRICO · FONTE PÚBLICA':'ESTUDO ESCULTÓRICO PROVISÓRIO','model-tag'),el('h3',p.name),el('p',p.years,'years'),el('p',p.regime,'era'));const read=el('button','▶ Conhecer e ouvir sua história','card-button');read.setAttribute('aria-label','Conhecer '+p.name);read.onclick=()=>openDetail(p.id);const see=el('button','Observar o busto na sala ↗','card-button');see.onclick=()=>observe(p);article.append(el('p',recordings[p.id]?'Áudio ElevenLabs disponível':'Narração pela voz do navegador','audio-origin'),read,see);$('collection-grid').append(article);});
  $('record-count').textContent=matches.length+' de '+CATALOG.length+' presidentes no acervo · '+Object.keys(recordings).length+' narrações ElevenLabs';$('empty-state').hidden=!!matches.length;progress();
@@ -236,7 +329,7 @@ async function renderBustReference(p){
 }
 async function openDetail(id){const request=++detailRequest;await recordingsReady;if(request!==detailRequest)return;const p=find(id);if(!p)return;current=p;visited.add(id);creditRewards(['bust:'+id]);explorer.award({type:'meet',id});progress();markVisited(id);saveProgress({...loadProgress(),visited:[...visited]});narrator.stop();if(isXR()){if(activeRoom!==p.room)changeRoom(p.room,false);const m=members(p.room);showXRDetail(m.find(x=>x.id===id),m.findIndex(x=>x.id===id));return;}
  $('detail-image').src=p.image||'assets/studies/'+p.id+'.webp';$('detail-image').alt=p.image?'Retrato de '+p.name:'Prévia do busto estilizado provisório de '+p.name;$('detail-era').textContent=room(p.room).title;$('detail-name').textContent=p.name;$('detail-years').textContent=p.years;const credit=p.portraitCredit;$('portrait-credit').replaceChildren();if(credit){$('portrait-credit').append(document.createTextNode('Fotografia histórica: '+credit.artist+' · '+credit.license+' · '),link('Origem e licença ↗',credit.page));} $('comparison-image').src='assets/studies/'+p.id+'.webp';$('comparison-image').alt='Estudo 3D provisório de '+p.name+' para comparar com o retrato histórico';$('detail-facts').textContent=p.regime+' · '+p.accession;$('detail-summary').textContent=p.summary;if(p.id==='lula')$('detail-summary').append(document.createTextNode(' '),link('Ver Lula animado e ouvir a narração ↗','lula-piloto.html'));$('detail-milestone').textContent='Contexto e fontes';$('detail-context').textContent='O acervo reúne 36 presidentes individuais, incluindo interinos, sem contar substituições ocasionais em viagens. Retornos ao cargo estão reunidos na mesma ficha. As esculturas são estudos estilizados, sem fidelidade facial garantida.';$('detail-source').href=p.source;if(p.sourceAccessed)$('detail-source').title='Fonte consultada em '+p.sourceAccessed+'. '+ (p.sourceUse||'');$('detail-source').textContent='Consultar '+p.sourceName+' ↗';$('detail-index').textContent=(CATALOG.indexOf(p)+1)+' / '+CATALOG.length;
- $('observe-bust').onclick=()=>{$('detail-dialog').close();observe(p);};$('rotate-left').onclick=()=>turnBust(p,-30);$('rotate-right').onclick=()=>turnBust(p,30);$('reset-bust').onclick=()=>{bustViewer?.setAngle(0);if(p.room===activeRoom&&ready)resetBust(p.id);};
+ $('observe-bust').onclick=()=>{$('detail-dialog').close();observe(p);};$('rotate-left').onclick=()=>turnBust(p,-30);$('rotate-right').onclick=()=>turnBust(p,30);$('reset-bust').onclick=()=>{bustViewer?.setAngle(0);if(p.room===activeRoom&&in3D())resetBust(p.id);};
  bustReferenceHeading.textContent='Conceito visual de '+p.name;bustReferencePanel.open=false;
  detailAvatar?.destroy();detailAvatar=null;$('detail-avatar').hidden=p.id!=='lula';openDialog($('detail-dialog'));openBustViewer(p);{const rb=document.getElementById('bust-'+p.id);if(rb&&p.room===activeRoom)bustViewer?.setAngle(rb.getAttribute('rotation')?.y||0);}narrator.load(p.narration,recordings[p.id]);if(p.id==='lula')detailAvatar=new TalkingBustView($('detail-avatar'),{audio:()=>narrator.recorded.audio});$('detail-dialog').scrollTop=0;document.querySelector('.detail-copy').scrollTop=0;
 }
@@ -297,9 +390,9 @@ function applyPrefs(){reducedMotion=wantsReducedMotion(prefs,systemReduced);setR
  $('narrate-volume').value=String(prefs.volume);$('hud-audio').setAttribute('aria-pressed',String(prefs.muted));$('hud-audio').setAttribute('aria-label',prefs.muted?'Ativar narração':'Silenciar narração');$('hud-audio-icon').textContent=prefs.muted?'🔇':'🔊';
  const cap=$('guide-captions');if(cap&&cap.checked!==prefs.captions){cap.checked=prefs.captions;cap.dispatchEvent(new Event('change'));}$('audio-caption').hidden=!prefs.captions;
  applyHudLayout();setFps(prefs.showFps);}
-function setPref(patch){prefs=savePrefs({...prefs,...patch});applyPrefs();fillSettings();}
-function fillSettings(){const f=$('settings-form');f.querySelectorAll('[name=hud]').forEach(r=>r.checked=r.value===prefs.hud);f.textScale.value=String(prefs.textScale);f.contrast.checked=prefs.contrast;f.motion.value=prefs.motion;f.transitions.value=prefs.transitions;f.muted.checked=prefs.muted;f.volume.value=String(prefs.volume);f.captions.checked=prefs.captions;f.showFps.checked=prefs.showFps;}
-$('settings-form').addEventListener('input',e=>{const f=e.currentTarget;setPref({hud:f.querySelector('[name=hud]:checked')?.value,textScale:Number(f.textScale.value),contrast:f.contrast.checked,motion:f.motion.value,transitions:f.transitions.value,muted:f.muted.checked,volume:Number(f.volume.value),captions:f.captions.checked,showFps:f.showFps.checked});});
+function setPref(patch){const mode=patch.mode!==undefined?normalizeMode(patch.mode):null,modeChanged=mode&&mode!==qm.mode;prefs=savePrefs({...prefs,...patch});applyPrefs();if(modeChanged)setExperienceMode(mode);fillSettings();}
+function fillSettings(){const f=$('settings-form');f.querySelectorAll('[name=hud]').forEach(r=>r.checked=r.value===prefs.hud);f.querySelectorAll('[name=mode]').forEach(r=>r.checked=r.value===qm.mode);f.textScale.value=String(prefs.textScale);f.contrast.checked=prefs.contrast;f.motion.value=prefs.motion;f.transitions.value=prefs.transitions;f.muted.checked=prefs.muted;f.volume.value=String(prefs.volume);f.captions.checked=prefs.captions;f.showFps.checked=prefs.showFps;}
+$('settings-form').addEventListener('input',e=>{const f=e.currentTarget;setPref({mode:f.querySelector('[name=mode]:checked')?.value,hud:f.querySelector('[name=hud]:checked')?.value,textScale:Number(f.textScale.value),contrast:f.contrast.checked,motion:f.motion.value,transitions:f.transitions.value,muted:f.muted.checked,volume:Number(f.volume.value),captions:f.captions.checked,showFps:f.showFps.checked});});
 $('settings-form').addEventListener('submit',e=>e.preventDefault());
 $('settings-reset').onclick=()=>{setPref({...DEFAULT_PREFS});toast('Configurações padrão restauradas.');};
 function openSettings(){fillSettings();openDialog($('settings-dialog'));$('settings-title').focus({preventScroll:true});}
@@ -311,7 +404,7 @@ function setFps(on){const m=$('fps-meter');m.hidden=!on;cancelAnimationFrame(fps
 window.GP_FPS=()=>fps.stats();
 /* ---------------- visitas guiadas */
 const tourUI=createTourUI({ui,store,isBlocked:()=>!!document.querySelector('dialog[open]')||travelling,announce:t=>{$('tour-step')&&($('tour-step').dataset.live=t);},
- goToStop:stop=>{if(stop.room!==activeRoom)changeRoom(stop.room);if(!ready||!entered)return;if(stop.type==='station')goTo(stop.id);else if(stop.type==='object')goToObject(stop.id);else if(stop.type==='guide'||stop.type==='quiz')goToGuide();},
+ goToStop:stop=>{if(stop.room!==activeRoom)changeRoom(stop.room);if(!ready||!entered||!in3D())return;if(stop.type==='station')goTo(stop.id);else if(stop.type==='object')goToObject(stop.id);else if(stop.type==='guide'||stop.type==='quiz')goToGuide();},
  openStop:stop=>{if(stop.type==='station')openDetail(stop.id);else if(stop.type==='object')objectUI.show(stop.id);else if(stop.type==='guide')guideUI.open(stop.room);else if(stop.type==='quiz')startQuiz('room');}});
 applyPrefs();
 $('hud-tours').onclick=()=>{if(tourUI.isOpen)tourUI.close(false);else tourUI.open();};$('open-tours').onclick=()=>{tourUI.open();$('tour-panel').scrollIntoView({behavior:reducedMotion?'auto':'smooth',block:'nearest'});};
@@ -342,22 +435,57 @@ $('avatar-button').onclick=openAvatar;$('account-button').onclick=()=>openAccoun
 $('avatar-save').onclick=()=>{currentAvatar=saveAvatar(currentAvatar);savedAvatar=currentAvatar;const p=loadProgress();if(loadSession()&&!isGuestMode())saveProgress({...p,avatar:currentAvatar});applyVisitorAvatar(currentAvatar);toast(loadSession()&&!isGuestMode()?'Aparência salva e sincronizada com sua conta.':'Aparência salva neste navegador (modo convidado).');$('avatar-dialog').close();};
 $('avatar-reset').onclick=()=>{currentAvatar={...clearAvatar()};buildAvatarForm();refreshPreviewModel();toast('Aparência padrão restaurada. Salve para aplicar na sala.');};
 $('scene-container').tabIndex=0;$('scene-container').setAttribute('aria-label','Ambiente virtual do museu. Use WASD ou as setas para caminhar, Espaço, Enter ou E para interagir com o objeto selecionado e C para trocar a câmera.');
-function failed(reason){clearTimeout(loadTimeout);$('scene-fallback').hidden=false;$('fallback-reason').textContent=reason;$('gallery-status').textContent='ACERVO ACESSÍVEL EM TEXTO';$('entry-overlay').hidden=true;}
-renderRooms();renderCollection();loadTimeout=setTimeout(()=>{if(!ready)failed('A sala 3D está demorando para carregar. Continue pelo acervo em texto.');},25000);
+function failed(reason){clearTimeout(loadTimeout);$('scene-fallback').hidden=false;$('fallback-reason').textContent=reason;$('gallery-status').textContent='ACERVO ACESSÍVEL EM TEXTO';$('entry-overlay').hidden=true;
+ // Recuperação: recarregar só ajuda se existe gráfica e a cena não começou
+ // (timeout, biblioteca atrasada ou rede instável); o modo 2D fica à mão.
+ $('fallback-retry').hidden=!(caps.webgl&&!sceneStarted);
+ $('fallback-mode').hidden=false;}
+/* A biblioteca 3D (A-Frame, ~1,2 MB) é baixada sob demanda: no modo 2D ela
+   nem é pedida e, em conexão lenta, a página de texto renderiza primeiro. */
+let aframeLoad=null;
+function loadAFrame(){
+ if(window.AFRAME)return Promise.resolve(true);
+ if(!aframeLoad)aframeLoad=new Promise(res=>{const s=document.createElement('script');s.src='vendor/aframe.min.js';s.async=true;s.onload=()=>res(true);s.onerror=()=>res(false);document.head.append(s);});
+ return aframeLoad;
+}
+renderRooms();renderCollection();loadTimeout=setTimeout(()=>{if(!sceneStarted&&!mode2d)failed('A sala 3D está demorando para carregar. Continue pelo acervo em texto.');},25000);
 const startMode=['first','third','iso'].includes(store.get('gp.camera'))?store.get('gp.camera'):'third';
-initializeScene({
- ready(){ready=true;clearTimeout(loadTimeout);$('scene-fallback').hidden=true;$('gallery-status').textContent='GALERIA 3D · SALA 01';$('enter-button').disabled=false;$('enter-button').textContent='Entrar no museu →';{const held=loadWallet().held;if(held&&menuItem(held))setHeldItem(menuItem(held).info.icon);}setMovement(false);applyMode(startMode);applyQuality(quality);},
- error:failed,detail:openDetail,quiz:()=>startQuiz('room'),canteen:()=>canteenUI.open(activeRoom),guide:()=>{if(isXR()){toast('A conversa com o guia abre fora da realidade virtual. Saia do modo RV para ler e ouvir o guia.');return;}guideUI.open(activeRoom);},travel,lobby:leaveToLobby,finish:finishTour,
- nextMembers:id=>room(id)?members(id):[],
- narrate:p=>{current=find(p.id);narrator.load(current.narration,recordings[current.id]);narrator.play();},
- location:p=>{if(p&&p.zone){renderRoute(p.zone);return;}$('current-location').textContent=p?.name||room(activeRoom).title;},
- prompt:pr=>{const box=$('interact-prompt');if(!pr||!entered){box.hidden=true;$('interact-button').classList.remove('ready');$('interact-button').textContent='Interagir';return;}$('interact-text').textContent=pr.text;$('interact-label').textContent=pr.action;$('interact-button').textContent=pr.action;$('interact-button').setAttribute('aria-label',pr.action+': '+pr.text);keyHint(pr.action);box.hidden=false;$('interact-button').classList.add('ready');},
- notice:toast,mode:m=>applyMode(m),
- xr:active=>{narrator.stop();if(active){document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('onboarding').hidden=true;}else if(entered)setMovement(true);}
-},members(1),{...room(1),name:room(1).title},{avatar:savedAvatar,mode:startMode,quality});
+async function boot3D(){
+ if(sceneStarting||sceneStarted)return;
+ sceneStarting=true;
+ const ok=await loadAFrame();
+ if(!ok){sceneStarting=false;failed('A biblioteca da sala 3D não pôde ser baixada. Verifique a conexão e tente novamente.');return;}
+ if(sceneStarted)return;
+ initializeScene({
+  ready(){sceneStarting=false;sceneStarted=true;ready=true;clearTimeout(loadTimeout);$('scene-fallback').hidden=true;$('gallery-status').textContent='GALERIA 3D · SALA 01';$('enter-button').disabled=false;$('enter-button').textContent='Entrar no museu →';{const held=loadWallet().held;if(held&&menuItem(held))setHeldItem(menuItem(held).info.icon);}setMovement(false);applyMode(startMode);applyLevel(levelNow());if(!autoRaf)autoRaf=requestAnimationFrame(autoTick);},
+  error:failed,
+  contextLost(){qm.noteContextLost();enter2D('A gráfica 3D perdeu o contexto (placa de vídeo, driver ou economia de energia).');toast('A sala 3D perdeu a conexão com a placa de vídeo. O museu segue no modo 2D acessível — fichas, quizzes e progresso continuam intactos.');},
+  contextRestored(){toast('A gráfica 3D voltou a responder. Use “Voltar à sala 3D” no painel do modo 2D para retomar.');},
+  detail:openDetail,quiz:()=>startQuiz('room'),canteen:()=>canteenUI.open(activeRoom),guide:()=>{if(isXR()){toast('A conversa com o guia abre fora da realidade virtual. Saia do modo RV para ler e ouvir o guia.');return;}guideUI.open(activeRoom);},travel,lobby:leaveToLobby,finish:finishTour,
+  nextMembers:id=>room(id)?members(id):[],
+  narrate:p=>{current=find(p.id);narrator.load(current.narration,recordings[current.id]);narrator.play();},
+  location:p=>{if(p&&p.zone){renderRoute(p.zone);return;}$('current-location').textContent=p?.name||room(activeRoom).title;},
+  prompt:pr=>{const box=$('interact-prompt');if(!pr||!entered){box.hidden=true;$('interact-button').classList.remove('ready');$('interact-button').textContent='Interagir';return;}$('interact-text').textContent=pr.text;$('interact-label').textContent=pr.action;$('interact-button').textContent=pr.action;$('interact-button').setAttribute('aria-label',pr.action+': '+pr.text);keyHint(pr.action);box.hidden=false;$('interact-button').classList.add('ready');},
+  notice:toast,mode:m=>applyMode(m),
+  xr:active=>{narrator.stop();if(active){document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('onboarding').hidden=true;}else if(entered)setMovement(true);}
+ },members(1),{...room(1),name:room(1).title},{avatar:savedAvatar,mode:startMode,quality});
+}
+// Nível inicial: modo 2D escolhido, sem WebGL ou aparelho com recursos
+// limitados → a sala 3D nem inicia (economia de abertura) e o acervo textual
+// assume de imediato. Caso contrário, a cena é preparada normalmente.
+if(qm.level==='2d'){
+ enter2D(qm.mode==='2d'?'Você escolheu o modo 2D acessível.':caps.webgl===false?'Este navegador não oferece WebGL, então o museu começa no modo 2D acessível.':caps.reasons.length?'O navegador informa '+caps.reasons.join(' e ')+', então o museu começa no modo 2D acessível.':'');
+ $('enter-button').disabled=false;$('enter-button').textContent='Explorar o acervo →';
+ updateQualityButton();
+}else boot3D();
+$('fallback-retry').onclick=()=>location.reload();
+$('fallback-mode').onclick=()=>{$('scene-fallback').hidden=true;setExperienceMode('2d');};
 supportsXR().then(s=>{if(s){$('vr-button').disabled=false;$('vr-button').textContent='Entrar em RV';}});window.addEventListener('pagehide',()=>narrator.stop());
 // Para testes e depuração no navegador (somente leitura).
 window.GP_DEBUG={state:getVisitorState};
+// Estado dos modos de experiência (somente leitura): usado pelos testes de
+// navegador e para diagnosticar o visitante ("qual modo está ativo?").
+window.GP_QUALITY=()=>{const s=qm.status();return {mode:s.mode,level:s.level,detail:s.detail,fps:s.fps,decisions:s.decisions,levelSource:s.levelSource,contextLosses:s.contextLosses,offered:s.offered,mode2d,sceneStarted,scene:sceneStarted?getQualityInfo():null};};
 
 /* ---------------- Controle remoto de TV e controle de video game */
 // Foco linear dentro da janela aberta (ou da página), para setas do controle remoto e direcional.

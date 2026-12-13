@@ -223,7 +223,10 @@ dialog{max-height:min(88vh,92dvh);overflow:auto;overscroll-behavior:contain}
 /* Cabeçalho: no celular, a navegação vai para uma segunda linha com rolagem própria. */
 .masthead nav{min-width:0}
 .masthead nav button{white-space:nowrap}
-@media(max-width:860px){
+/* A etiqueta da instituição só aparece quando o menu inteiro cabe ao lado dela. */
+.institution{white-space:nowrap;flex-shrink:0}
+@media(max-width:1320px){.institution{display:none}}
+@media(max-width:1060px){
  .masthead{height:auto;flex-wrap:wrap;gap:4px 16px;padding:10px max(4%,env(safe-area-inset-left)) 4px}
  .masthead nav{order:3;flex:1 1 100%;margin-left:0;overflow-x:auto;gap:4px;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
  .masthead nav::-webkit-scrollbar{display:none}
@@ -686,6 +689,15 @@ dialog.detail-dialog>.dialog-head{grid-column:1/-1;margin:0;padding:6px 8px 6px 
 .settings-form select,.settings-form input[type=range]{min-height:44px;width:100%}
 .settings-form .check{display:flex;align-items:flex-start;gap:10px;min-height:44px;font:14px/1.4 Arial,sans-serif}
 .settings-form .check input{width:22px;height:22px;margin-top:2px;flex:none}
+/* ---------------- Modo 2D acessível (sem WebGL ou escolha do visitante) */
+.mode2d-panel{display:flex;flex-direction:column;justify-content:center;gap:10px;min-height:280px;height:100%;padding:6% 6% 5%;background:#e8e2d2;overflow:auto;overscroll-behavior:contain}
+.mode2d-panel h2{font:clamp(26px,4vw,44px)/1.12 Georgia;margin:4px 0 2px;letter-spacing:-1px}
+.mode2d-panel p{line-height:1.6;max-width:660px;margin:0}
+.mode2d-panel .entry-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+html.mode-2d .gallery{height:auto;min-height:0;overflow:visible}
+html.mode-2d #scene-container,html.mode-2d .scene-tools,html.mode-2d .mobile-move,html.mode-2d .touch-controls,html.mode-2d .interact-prompt,html.mode-2d .view-caption,html.mode-2d .joystick{display:none!important}
+html.mode-2d .gallery-label{position:static;display:block;padding:10px 6% 0;background:transparent}
+@media(max-width:700px){.mode2d-panel{min-height:240px;padding:24px 6%}.mode2d-panel h2{font-size:26px}}
 .settings-form .check small{display:block;color:#5d6762}
 .dialog-footer{display:flex;justify-content:space-between;gap:8px;margin-top:14px}
 /* Tamanho do texto e contraste reforçado (escolhas do visitante). */

@@ -9,17 +9,19 @@ export const PREF_OPTIONS = Object.freeze({
   hud: ['completo', 'simples'],
   textScale: [1, 1.15, 1.3],
   motion: ['sistema', 'reduzido', 'normal'],
-  transitions: ['completas', 'curtas']
+  transitions: ['completas', 'curtas'],
+  // Modo de experiência: automático (padrão), completo 3D, leve 3D ou 2D acessível.
+  mode: ['auto', 'full', 'light', '2d']
 });
 
-export const DEFAULT_PREFS = Object.freeze({hud: 'completo', textScale: 1, contrast: false, motion: 'sistema', transitions: 'completas', volume: 1, muted: false, captions: true, showFps: false});
+export const DEFAULT_PREFS = Object.freeze({hud: 'completo', textScale: 1, contrast: false, motion: 'sistema', transitions: 'completas', volume: 1, muted: false, captions: true, showFps: false, mode: 'auto'});
 
 export function normalizePrefs(input) {
   const s = input && typeof input === 'object' ? input : {};
   const pick = (key) => PREF_OPTIONS[key].includes(s[key]) ? s[key] : DEFAULT_PREFS[key];
   const vol = Number(s.volume);
   return {
-    hud: pick('hud'), textScale: pick('textScale'), motion: pick('motion'), transitions: pick('transitions'),
+    hud: pick('hud'), textScale: pick('textScale'), motion: pick('motion'), transitions: pick('transitions'), mode: pick('mode'),
     contrast: s.contrast === true, muted: s.muted === true, captions: s.captions !== false, showFps: s.showFps === true,
     volume: Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : DEFAULT_PREFS.volume
   };

@@ -34,7 +34,7 @@ export const ERA_STYLES = {
 
 let scene, assets, exhibition, rig, cameraEl, visitorEl, callbacks, overlay, members = [], roomInfo = null, layout = null;
 let avatar = null, nameTag = null, avatarData = null;
-let currentMode = 'desktop', textureId = 0, reducedMotion = false, quality = 'alta';
+let currentMode = 'desktop', textureId = 0, reducedMotion = false, quality = 'alta', qualityDetail = 1, texScale = 1;
 const input = new InputState();
 const state = {
   pos: {x: 0, y: 0, z: 4}, visY: 0, vel: {x: 0, z: 0}, heading: 0, yaw: 0,
@@ -48,13 +48,18 @@ const deg = d => d * Math.PI / 180;
 function entity(tag, attrs = {}, parent) { const e = document.createElement(tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); if (parent) parent.append(e); return e; }
 function wrap(ctx, text, x, y, width, lineHeight) { let words = String(text).split(/\s+/), line = ''; for (const word of words) { const test = line ? line + ' ' + word : word; if (ctx.measureText(test).width > width && line) { ctx.fillText(line, x, y); line = word; y += lineHeight; } else line = test; } if (line) ctx.fillText(line, x, y); return y + lineHeight; }
 function canvasTexture(draw, w = 1024, h = 1024) { const c = document.createElement('canvas'); c.width = w; c.height = h; c.id = 'gp-texture-' + (++textureId); if (overlay) c.dataset.xrTransient = 'true'; const ctx = c.getContext('2d'); draw(ctx, w, h); assets.append(c); return '#' + c.id; }
+/** Lado de uma textura de apoio, reduzido no Modo Leve (mesma arte, menos pixels). */
+function texSize(n) { return Math.max(64, Math.round(n * texScale)); }
 function textTexture(lines, {w = 1024, h = 320, bg = PAPER, color = INK, pad = 55, align = 'left', border = null} = {}) {
+  // No Modo Leve as placas são geradas em menor resolução: mesmo texto, menos
+  // pixels por textura (as coordenadas do desenho escalam junto com a tela).
+  const k = texScale, cw = Math.max(64, Math.round(w * k)), ch = Math.max(48, Math.round(h * k)), p = pad * k;
   return canvasTexture((c, W, H) => {
     c.fillStyle = bg; c.fillRect(0, 0, W, H);
-    if (border) { c.strokeStyle = border; c.lineWidth = 8; c.strokeRect(14, 14, W - 28, H - 28); }
-    let y = pad; c.textAlign = align; const x = align === 'center' ? W / 2 : pad;
-    for (const l of lines) { c.fillStyle = l.color || color; c.font = (l.bold ? '600 ' : '') + (l.size || 36) + 'px ' + (l.serif ? 'Georgia, serif' : 'Arial, sans-serif'); c.textBaseline = 'top'; y = wrap(c, l.text, x, y, W - 2 * pad, l.lineHeight || ((l.size || 36) * 1.28)) + (l.gap ?? 15); }
-  }, w, h);
+    if (border) { c.strokeStyle = border; c.lineWidth = Math.max(2, Math.round(8 * k)); c.strokeRect(14 * k, 14 * k, W - 28 * k, H - 28 * k); }
+    let y = p; c.textAlign = align; const x = align === 'center' ? W / 2 : p;
+    for (const l of lines) { const size = (l.size || 36) * k; c.fillStyle = l.color || color; c.font = (l.bold ? '600 ' : '') + Math.max(8, Math.round(size)) + 'px ' + (l.serif ? 'Georgia, serif' : 'Arial, sans-serif'); c.textBaseline = 'top'; y = wrap(c, l.text, x, y, W - 2 * p, (l.lineHeight || ((l.size || 36) * 1.28)) * k) + (l.gap ?? 15) * k; }
+  }, cw, ch);
 }
 function plane(parent, attrs = {}) { return entity('a-plane', {material: 'shader: flat; side: double', ...attrs}, parent); }
 function box(parent, pos, size, color, extra = {}) { return entity('a-box', {position: pos.join(' '), width: size[0], height: size[1], depth: size[2], material: `color: ${color}; roughness: ${extra.rough ?? 0.9}; metalness: ${extra.metal ?? 0}` + (extra.src ? `; src: ${extra.src}; repeat: ${extra.repeat || '1 1'}` : ''), ...(extra.attrs || {})}, parent); }
@@ -94,7 +99,7 @@ function floorTexture(style) {
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { c.fillStyle = (i + j) % 2 ? style.floorA : shadeHex(style.floorA, -0.05); c.fillRect(i * s, j * s, s, s); }
     c.fillStyle = style.floorB; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { c.save(); c.translate(i * s, j * s); c.beginPath(); c.moveTo(0, 0); c.lineTo(s * 0.12, 0); c.lineTo(0, s * 0.12); c.fill(); c.restore(); }
     c.strokeStyle = 'rgba(120,100,70,.35)'; c.lineWidth = 3; for (let k = 0; k <= n; k++) { c.beginPath(); c.moveTo(k * s, 0); c.lineTo(k * s, H); c.stroke(); c.beginPath(); c.moveTo(0, k * s); c.lineTo(W, k * s); c.stroke(); }
-  }, 512, 512);
+  }, texSize(512), texSize(512));
 }
 function wallTexture(style) {
   return canvasTexture((c, W, H) => {
@@ -110,17 +115,17 @@ function wallTexture(style) {
     if (style.motif === 'arches') { c.strokeStyle = style.accent; c.lineWidth = 5; c.beginPath(); c.arc(W / 2, H * 0.4, W * 0.3, Math.PI, 0); c.stroke(); for (let x = 30; x < W; x += 60) { c.fillStyle = shadeHex(style.panel, 0.25); c.beginPath(); c.ellipse(x, H * 0.12, 9, 5, 0.6, 0, 7); c.fill(); } }
     if (style.motif === 'glass') { c.fillStyle = 'rgba(31,90,68,.12)'; c.fillRect(W * 0.15, H * 0.14, W * 0.7, wainscot * 0.62); c.fillStyle = '#c9a227'; c.fillRect(0, H * 0.1, W, 3); c.fillStyle = '#1f5a44'; c.fillRect(0, H * 0.1 + 5, W, 3); }
     if (style.motif === 'pilasters') { c.fillStyle = shadeHex(style.wall, -0.04); c.fillRect(W * 0.46, H * 0.08, W * 0.08, wainscot - H * 0.08); c.fillStyle = style.accent; c.beginPath(); c.arc(W * 0.2, H * 0.35, 14, 0, 7); c.arc(W * 0.8, H * 0.35, 14, 0, 7); c.fill(); }
-  }, 512, 512);
+  }, texSize(512), texSize(512));
 }
 function runnerTexture(style) {
   return canvasTexture((c, W, H) => {
     c.fillStyle = shadeHex(style.panel, -0.05); c.fillRect(0, 0, W, H);
     c.fillStyle = style.accent; c.fillRect(W * 0.06, 0, 6, H); c.fillRect(W * 0.94 - 6, 0, 6, H);
     c.strokeStyle = style.accent; c.lineWidth = 7; c.beginPath(); c.moveTo(W * 0.35, H * 0.68); c.lineTo(W * 0.5, H * 0.38); c.lineTo(W * 0.65, H * 0.68); c.stroke();
-  }, 256, 256);
+  }, texSize(256), texSize(256));
 }
 function glowTexture(color) {
-  return canvasTexture((c, W, H) => { const g = c.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W / 2); g.addColorStop(0, hexA(color, 0.5)); g.addColorStop(0.6, hexA(color, 0.14)); g.addColorStop(1, hexA(color, 0)); c.fillStyle = g; c.fillRect(0, 0, W, H); }, 256, 256);
+  return canvasTexture((c, W, H) => { const g = c.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W / 2); g.addColorStop(0, hexA(color, 0.5)); g.addColorStop(0.6, hexA(color, 0.14)); g.addColorStop(1, hexA(color, 0)); c.fillStyle = g; c.fillRect(0, 0, W, H); }, texSize(256), texSize(256));
 }
 function routeTexture(current) {
   return canvasTexture((c, W, H) => {
@@ -158,11 +163,17 @@ function register() {
     },
     tick(t, dt) {
       if (!this.model || !layout?.guide) return;
+      const ms = Math.min(50, dt || 16);
+      this.acc = (this.acc || 0) + ms;
+      // No Modo Leve o guia é atualizado em ritmo reduzido (~15 Hz): mesmas
+      // informações e gestos, menos matrizes por segundo.
+      if (quality === 'baixa' && this.acc < 66) return;
+      const step = this.acc / 1000; this.acc = 0;
       // A cabeça acompanha o visitante quando ele está perto (até 6 m).
       const g = layout.guide, dx = state.pos.x - g.x, dz = state.pos.z - g.z;
       let look = null;
       if (Math.hypot(dx, dz) < 6) { look = Math.atan2(-dx, -dz) - g.heading; look = Math.atan2(Math.sin(look), Math.cos(look)); }
-      this.model.update(Math.min(0.05, (dt || 16) / 1000), {reducedMotion, lookAt: look});
+      this.model.update(step, {reducedMotion, lookAt: look});
     },
     remove() { this.el.removeObject3D('mesh'); this.model?.dispose(); if (state.guideModel === this.model) state.guideModel = null; this.model = null; }
   });
@@ -250,7 +261,7 @@ function buildRoom() {
 function addStation(p, i, style, glow, signs) {
   const s = layout.stations[i];
   const st = entity('a-entity', {id: 'bust-station-' + p.id, position: `${s.x} 0 ${s.z}`, rotation: `0 ${s.rotation} 0`}, exhibition);
-  plane(st, {position: '0 .012 .9', rotation: '-90 0 0', width: 2.8, height: 2.8, material: `shader: flat; transparent: true; opacity: 1; depthWrite: false; src: ${glow}`});
+  plane(st, {position: '0 .012 .9', rotation: '-90 0 0', width: 2.8, height: 2.8, class: 'gp-glow', material: `shader: flat; transparent: true; opacity: 1; depthWrite: false; src: ${glow}`});
   box(st, [0, 0.06, 0], [1.16, 0.12, 1.16], style.panel, {rough: 0.6});
   box(st, [0, 0.64, 0], [0.86, 1.04, 0.86], STONE, {rough: 0.85});
   box(st, [0, 1.1, 0], [0.9, 0.06, 0.9], style.accent, {metal: 0.6, rough: 0.35});
@@ -280,7 +291,7 @@ function buildQuizStation(q, style, glow) {
   if (!q) return;
   const roomNo = String(roomInfo?.id || layout.roomId).padStart(2, '0');
   const g = entity('a-entity', {id: 'quiz-station', position: `${q.x} 0 ${q.z}`, rotation: `0 ${q.rotation} 0`}, exhibition);
-  plane(g, {position: '0 .012 .7', rotation: '-90 0 0', width: 2.2, height: 2.2, material: `shader: flat; transparent: true; opacity: 1; depthWrite: false; src: ${glow}`});
+  plane(g, {position: '0 .012 .7', rotation: '-90 0 0', width: 2.2, height: 2.2, class: 'gp-glow', material: `shader: flat; transparent: true; opacity: 1; depthWrite: false; src: ${glow}`});
   box(g, [0, 0.06, 0], [1.0, 0.12, 0.8], style.panel, {rough: 0.6});
   box(g, [0, 0.55, 0], [0.62, 0.9, 0.46], STONE, {rough: 0.85});
   box(g, [0, 1.02, 0], [0.7, 0.05, 0.54], style.accent, {metal: 0.6, rough: 0.35});
@@ -319,7 +330,7 @@ function buildCanteen(c, style) {
   const sign = plane(g, {position: `${c.width / 2 + 0.012} 0.6 0`, rotation: '0 90 0', width: 1.5, height: 0.5, src: front, material: 'shader: flat; side: front', class: 'gp-interactive'});
   const board = textTexture([{text: 'Cardápio de ' + (period ? period.refLabel : ''), size: 46, serif: true, color: '#f3eee0', gap: 10}, {text: 'Bebidas e doces documentados no período', size: 30, color: '#d7c493', gap: 8}, {text: 'Espaço / Enter · toque para ver', size: 28, color: '#d7c493'}], {w: 1000, h: 300, pad: 36, bg: INK, align: 'center'});
   const top = plane(exhibition, {position: `${-layout.halfWidth + 0.03} 2.15 ${c.z}`, rotation: '0 90 0', width: 2.1, height: 0.63, src: board, material: 'shader: flat; side: front', class: 'gp-interactive'});
-  entity('a-light', {type: 'point', color: period?.light || style.light, intensity: 0.5, distance: 4, position: `${c.x + 0.6} 2.6 ${c.z}`}, exhibition);
+  entity('a-light', {type: 'point', color: period?.light || style.light, intensity: 0.5, distance: 4, position: `${c.x + 0.6} 2.6 ${c.z}`, class: 'gp-accent-light'}, exhibition);
   const ring = entity('a-ring', {position: `${c.x + c.width / 2 + 0.7} .02 ${c.z}`, rotation: '-90 0 0', 'radius-inner': 0.7, 'radius-outer': 0.78, material: `shader: flat; color: ${style.accent}; side: double`, visible: false}, exhibition);
   state.canteenRing = ring;
   for (const el of [sign, top]) {
@@ -416,8 +427,8 @@ function buildPassageSigns(L, style, signs) {
     // No patamar, na parede lateral, antes da porta da sala seguinte.
     plane(signs, {position: `${L.landing.x0 + 0.01} ${-LEVEL_DROP + 1.55} ${(L.landingZ0 + L.landingZ1) / 2}`, rotation: '0 90 0', width: 2.3, height: 1.19, src: panel(id, next), material: 'shader: flat; side: front'});
     // Luz na cor da era de destino, guiando para a escada.
-    entity('a-light', {type: 'point', color: periodByRoom(next)?.light || style.light, intensity: 0.7, distance: 6, position: `${(L.stair.x0 + L.stair.x1) / 2} 2.3 ${L.zEnd + 1}`}, exhibition);
-    entity('a-light', {type: 'point', color: periodByRoom(next)?.light || style.light, intensity: 0.6, distance: 5, position: `${(L.stair.x0 + L.stair.x1) / 2} ${-LEVEL_DROP + 2.2} ${L.landingZ0 + 0.8}`}, exhibition);
+    entity('a-light', {type: 'point', color: periodByRoom(next)?.light || style.light, intensity: 0.7, distance: 6, position: `${(L.stair.x0 + L.stair.x1) / 2} 2.3 ${L.zEnd + 1}`, class: 'gp-accent-light'}, exhibition);
+    entity('a-light', {type: 'point', color: periodByRoom(next)?.light || style.light, intensity: 0.6, distance: 5, position: `${(L.stair.x0 + L.stair.x1) / 2} ${-LEVEL_DROP + 2.2} ${L.landingZ0 + 0.8}`, class: 'gp-accent-light'}, exhibition);
   }
   if (!L.first) {
     // Junto à entrada: de onde o visitante veio e como voltar (escada ↑ ou elevador).
@@ -494,7 +505,7 @@ function buildDescent(walls, ceiling, signs, style, floorTex, glow) {
   box(walls, [(x1 + lx1) / 2, (ly + top) / 2, L.landingZ1 + 0.15], [lx1 - x1, top - ly, 0.3], style.wall);
   box(ceiling, [(lx0 + lx1) / 2, top + 0.05, lMid], [lw + 0.6, 0.1, lLen + 0.6], '#f4efe3');
   entity('a-cylinder', {position: `${(lx0 + lx1) / 2} ${top - 0.04} ${lMid}`, radius: 0.35, height: 0.05, material: `shader: flat; color: ${style.light}`}, exhibition);
-  entity('a-light', {type: 'point', color: style.light, intensity: 0.8, distance: 7, position: `${(lx0 + lx1) / 2} ${top - 0.4} ${lMid}`}, exhibition);
+  entity('a-light', {type: 'point', color: style.light, intensity: 0.8, distance: 7, position: `${(lx0 + lx1) / 2} ${top - 0.4} ${lMid}`, class: 'gp-accent-light'}, exhibition);
   const back = textTexture([{text: '↑ VOLTAR · SALA ' + String(L.roomId).padStart(2, '0'), size: 40, bold: true, color: '#f3eee0', gap: 6}, {text: 'Suba a escada para retornar', size: 26, color: '#d7c493'}], {w: 900, h: 180, pad: 28, bg: INK, align: 'center'});
   plane(signs, {position: `${(lx1 + x1) / 2 + 0.05} ${ly + 1.9} ${L.landingZ1 - 0.01}`, rotation: '0 180 0', width: 1.1, height: 0.24, src: back, material: 'shader: flat; side: front'});
 }
@@ -770,6 +781,10 @@ export function initializeScene(handlers, list, room = null, options = {}) {
   const gaze = entity('a-entity', {id: 'gaze-cursor', position: '0 0 -1', geometry: 'primitive: ring; radiusInner: 0.008; radiusOuter: 0.012', material: 'color: #d4b879; shader: flat', visible: false, raycaster: 'objects: .gp-interactive; far: 24; enabled: false'}, cameraEl);
   for (let i = 0; i < 2; i++) state.lights.push(entity('a-light', {type: 'point', color: '#ffdcaa', intensity: 0.9, distance: 6.5, decay: 1.6, visible: false}, scene));
   buildExhibition('entry');
+  // Perda do contexto WebGL (driver, GPU ou economia de energia): o visitante é
+  // avisado e recebe uma saída; a restauração devolve a sala quando possível.
+  scene.addEventListener('webglcontextlost', evt => { evt.preventDefault(); callbacks.contextLost?.(); }, true);
+  scene.addEventListener('webglcontextrestored', () => { applyQualitySettings(); callbacks.contextRestored?.(); }, true);
   const onReady = () => {
     setupEnvironment(); setQuality(quality); buildVisitor(); applyCutaway(); bindControls(); watchSize();
     callbacks.ready();
@@ -801,6 +816,15 @@ function buildExhibition(arrival = 'entry') {
   state.open = new Set(spawn.open); state.doorLeaves.clear(); state.stationRings = []; state.benchSeats = []; state.doorHits.clear(); state.objectRings.clear(); state.prepared = false;
   buildRoom();
   placeVisitor(spawn);
+  applyQualitySettings();
+}
+/** Libera geometrias, materiais e texturas da sala montada (mantém os bustos revisados). */
+function disposeExhibition() {
+  if (!exhibition) return;
+  const textures = new Set(), materials = new Set(), geometries = new Set();
+  exhibition.object3D.traverse(o => { if (o.isMesh) { if (!o.geometry?.userData?.keep) geometries.add(o.geometry); for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (m && !m.userData?.keep) { materials.add(m); if (m.map) textures.add(m.map); } } } });
+  exhibition.remove(); geometries.forEach(g => g?.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose());
+  exhibition = null;
 }
 function placeVisitor(spawn) {
   standUp();
@@ -812,11 +836,7 @@ function placeVisitor(spawn) {
 
 export function switchRoom(list, room, {arrival = 'entry'} = {}) {
   if (!scene || !assets) return false; closeXR(); state.selectedBust = null; setMovement(false);
-  if (exhibition) {
-    const textures = new Set(), materials = new Set(), geometries = new Set();
-    exhibition.object3D.traverse(o => { if (o.isMesh) { if (!o.geometry?.userData?.keep) geometries.add(o.geometry); for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (m && !m.userData?.keep) { materials.add(m); if (m.map) textures.add(m.map); } } } });
-    exhibition.remove(); geometries.forEach(g => g?.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose());
-  }
+  disposeExhibition();
   assets.querySelectorAll('canvas,img[data-portrait]').forEach(e => e.remove());
   members = list; roomInfo = room;
   // Libera bustos de salas distantes; a sala seguinte é preparada ao chegar à escada.
@@ -832,11 +852,69 @@ export function getCameraMode() { return state.mode; }
 /** Movimento reduzido escolhido nas configurações (vence a preferência do sistema). */
 let motionOverride = null;
 export function setReducedMotion(on) { motionOverride = on === null ? null : !!on; reducedMotion = motionOverride ?? !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; return reducedMotion; }
-export function setQuality(q) {
-  quality = q === 'baixa' ? 'baixa' : 'alta';
-  const r = scene?.renderer; if (r) r.setPixelRatio(quality === 'alta' ? Math.min(window.devicePixelRatio || 1, 1.75) : 1);
-  state.lights.forEach(l => { l.object3D.visible = false; l.setAttribute('visible', quality === 'alta'); });
+export function setQuality(q, {rebuild = false, detail = 1} = {}) {
+  quality = (q === 'baixa' || q === 'light') ? 'baixa' : 'alta';
+  qualityDetail = Math.min(1, Math.max(0.5, Number(detail) || 1));
+  // Escala das texturas só vale para a sala montada a seguir (reconstrução).
+  texScale = quality === 'alta' ? 1 : 0.6;
+  applyQualitySettings();
+  if (rebuild) rebuildRoom();
   return quality;
+}
+export function getQuality() { return quality; }
+
+/** Resolução interna do canvas. O modo Leve limita o total de pixels
+ * renderizados (aparelho grande não recebe mais pixels do que o orçamento
+ * permite) e o `detail` (0,5–1) é o ajuste fino que o modo Automático
+ * reduz primeiro, antes de trocar de nível. */
+function renderPixelRatio() {
+  const dpr = window.devicePixelRatio || 1;
+  let ratio = quality === 'alta' ? Math.min(dpr, 1.75) : Math.min(dpr, 1);
+  const host = $('scene-container');
+  const w = host?.clientWidth || window.innerWidth || 1;
+  const h = host?.clientHeight || window.innerHeight || 1;
+  const budget = quality === 'alta' ? 2600000 : 1280000; // ≈1280×1000 no Leve
+  const pixels = w * h * ratio * ratio;
+  if (pixels > budget) ratio *= Math.sqrt(budget / pixels);
+  ratio *= qualityDetail;
+  return Math.max(0.4, Math.round(ratio * 100) / 100);
+}
+
+/** Ajustes de baixo custo aplicados na hora: pixels, luzes e brilhos do chão. */
+function applyQualitySettings() {
+  const high = quality === 'alta';
+  const r = scene?.renderer; if (r) r.setPixelRatio(renderPixelRatio());
+  state.lights.forEach(l => { if (l.object3D) l.object3D.visible = false; l.setAttribute('visible', high); });
+  if (exhibition) {
+    exhibition.querySelectorAll('.gp-glow').forEach(e => { if (e.object3D) e.object3D.visible = high; });
+    exhibition.querySelectorAll('.gp-accent-light').forEach(e => { if (e.object3D) e.object3D.visible = high; });
+  }
+}
+
+/** Reconstrói a sala atual preservando posição, câmera e portas abertas.
+ * É assim que texturas menores e o guia simplificado entram em vigor na hora. */
+export function rebuildRoom() {
+  if (!scene || !assets || !exhibition || !layout) return false;
+  const keep = {x: state.pos.x, y: state.pos.y, z: state.pos.z, heading: state.heading, yaw: state.yaw, open: [...state.open]};
+  disposeExhibition();
+  assets.querySelectorAll('canvas,img[data-portrait]').forEach(e => e.remove());
+  buildExhibition('entry');
+  state.pos = {x: keep.x, y: keep.y, z: keep.z}; state.visY = keep.y;
+  state.heading = keep.heading; state.yaw = keep.yaw; state.open = new Set(keep.open);
+  state.zone = zoneAt(layout, state.pos); state.path = null; state.vel = {x: 0, z: 0}; state.cam = null; state.near = null; state.nearKey = '';
+  applyQualitySettings();
+  setTimeout(applyCutaway, 0); exhibition.addEventListener('loaded', applyCutaway, {once: true});
+  return true;
+}
+
+/** Pausa e retoma a sala 3D (Modo 2D em uso, aba oculta, recuperação). */
+export function pauseScene() { try { scene?.pause?.(); } catch { /* cena indisponível */ } return !!scene; }
+export function resumeScene() { try { scene?.play?.(); applyQualitySettings(); } catch { /* cena indisponível */ } return !!scene; }
+export function isSceneReady() { return !!scene?.hasLoaded; }
+/** Estado da renderização para testes, diagnóstico e o painel de configurações. */
+export function getQualityInfo() {
+  const r = scene?.renderer;
+  return {quality, texScale, pixelRatio: r?.getPixelRatio?.() ?? null, canvas: scene?.canvas ? {width: scene.canvas.width, height: scene.canvas.height} : null, paused: !!scene && scene.isPlaying === false};
 }
 export function setJoystick(x, y) { input.setJoystick(x, y); }
 /** Giro contínuo da câmera (analógico direito do controle): valores de -1 a 1 por segundo. */
