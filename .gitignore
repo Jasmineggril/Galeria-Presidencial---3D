@@ -4,3 +4,7 @@ scripts/__pycache__/
 *.pyc
 .DS_Store
 dist/*.log
+.env
+.env.*
+.vercel/
+*.log

@@ -11,6 +11,8 @@ let server;
 let baseUrl;
 
 function request(method, p, body, headers = {}) {
+  // Cadastro exige apelido público e aceite dos termos; os testes antigos recebem valores padrão.
+  if (p === '/auth/signup' && body && body.acceptTerms === undefined) body = { nickname: 'nick_' + String(body.email).split('@')[0], acceptTerms: true, ...body };
   return fetch(baseUrl + p, {
     method,
     headers: { 'Content-Type': 'application/json', ...headers },

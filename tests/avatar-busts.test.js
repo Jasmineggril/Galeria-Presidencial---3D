@@ -52,6 +52,6 @@ test('formulários de conta validam com mensagens compreensíveis', () => {
   assert.ok(validateSignIn({email: 'a@b.com', password: ''}).password);
   const e = validateSignUp({name: ' ', email: 'x@y', password: '123'});
   assert.deepEqual(Object.keys(e).sort(), ['email', 'name', 'password']);
-  assert.match(e.password, /6 caracteres/);
+  assert.match(e.password, /8 caracteres/);
   assert.equal(validateEmail('pessoa@exemplo.org'), null);
 });

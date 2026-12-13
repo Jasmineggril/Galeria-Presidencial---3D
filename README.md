@@ -9,7 +9,7 @@ Explore seis salas históricas, conheça os presidentes por meio de bustos tridi
 
 > Projeto acadêmico em desenvolvimento. Os bustos são representações estilizadas e provisórias, sem fidelidade facial garantida.
 
-Versão do pacote: 0.13.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
+Versão do pacote: 0.15.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
 
 ## 🎯 Objetivo
 
@@ -208,9 +208,28 @@ Sem marcações temporais reais, o sistema apresenta o roteiro completo. A anima
 - Cadastro, login e sincronização exigem backend configurado.
 - Com backend, a carteira é validada no servidor: o preço vem do cardápio do servidor, o mesmo pedido não desconta duas vezes e o envio do progresso não altera a carteira.
 
+**Com backend (implementado, ver [docs/ranking-e-contas.md](docs/ranking-e-contas.md))**:
+- Cadastro com apelido público exclusivo, confirmação e força da senha, aceite dos termos e consentimento opcional e separado para o ranking.
+- Login com bloqueio após tentativas excessivas, sessões guardadas só como hash, alteração de senha, saída da conta, exportação e exclusão de dados.
+- Perfil de explorador (visitante, estudante ou professor verificado), turmas e área administrativa com permissões verificadas no servidor.
+
 **Demonstrativo**:
-- Área administrativa.
-- Interface de recuperação de senha, que só é oferecida quando o servidor declara envio de e-mail.
+- Interface de recuperação de senha, que só é oferecida quando o servidor declara envio de e-mail (nenhum provedor de e-mail está configurado).
+
+### Ranking dos Exploradores da História
+
+- Pontos por conhecer presidentes, concluir quizzes, acertar questões na primeira tentativa, explorar salas, concluir missões e finalizar as seis salas. Cada recompensa conta uma vez.
+- Cinco níveis (de Iniciante da História a Mestre da História Brasileira), dez medalhas, seis missões, diário de descobertas e passaporte histórico (🏆 no menu e no HUD).
+- **Sem backend**: pontuação local e demonstrativa, identificada como tal, sem ranking público.
+- **Com backend**: ranking geral, semanal, mensal e por sala, calculado e validado no servidor. Participação opcional e só pelo apelido.
+- Regras, limites e testes em [docs/ranking-e-contas.md](docs/ranking-e-contas.md).
+
+### Guias históricos das salas
+
+- Um personagem 3D translúcido por sala (tipógrafo, professora normalista, operária têxtil, candango, jornalista de redação, mesária), apresentado como **perfil social da época, não pessoa histórica**.
+- Seis perguntas por guia, com cada trecho rotulado como fato documentado, simplificação pedagógica, dramatização educativa ou ambientação do museu, e com as fontes listadas.
+- Abre pela cena (aproxime-se e interaja) ou pelo botão **Guia desta sala**. Tem narração por voz sintética com legenda e respeita a preferência por movimento reduzido.
+- Fontes, posição na sala, testes e limites em [docs/guias-historicos.md](docs/guias-historicos.md).
 
 A publicação estática do frontend não ativa automaticamente esses serviços.
 
@@ -331,6 +350,8 @@ http://localhost:8000/?backend=http://localhost:8787
 | `PORT` | Porta da API |
 | `GP_DATA_FILE` | Caminho do arquivo de persistência local |
 | `GP_ALLOWED_ORIGINS` | Origens autorizadas para CORS |
+| `GP_SESSION_TTL_HOURS` | Validade da sessão (padrão 168 h) |
+| `GP_RATE_SIGNUP` / `GP_RATE_SIGNIN` | Limites por minuto e por IP para cadastro e login |
 
 Consulte `docs/env.example` e o código do servidor para a configuração vigente.
 
@@ -497,14 +518,16 @@ Executar os testes de integração do backend:
 node --test tests/backend.integration.test.js
 ```
 
-Na última execução, em 29/11/2026, `npm run check` passou os **96 testes**. A cobertura inclui:
+Na última execução, em 12/12/2026, `npm run check` passou os **143 testes**. A cobertura inclui:
 - catálogo, narração, modelos, movimento, câmeras, avatar e backend;
 - quizzes: estrutura das 60 questões, apoio nas fichas, sorteio, embaralhamento e pontuação;
 - interação: teclas, alcance e campos de texto;
 - progresso e isolamento entre contas;
 - moedas e cardápios: coerência entre data, moeda, produto e fonte, e preços marcados como ilustrativos;
 - carteira: compras, saldo, duplicidade e recompensas, também no servidor;
-- rotas livres até bustos, totens, cantinas e portas.
+- rotas livres até bustos, totens, cantinas e portas;
+- ranking e contas: pontuação, duplicidade, empates, períodos, privacidade, sessões, bloqueio, permissões de professor e de administrador, LGPD (ver [docs/ranking-e-contas.md](docs/ranking-e-contas.md));
+- guias históricos: base de cada fato no acervo ou em documento oficial, aviso de personagem educativa, presidentes e contagens iguais ao acervo, posição livre e rotas preservadas (ver [docs/guias-historicos.md](docs/guias-historicos.md)).
 
 A quantidade de testes deve ser consultada na saída da execução atual.
 

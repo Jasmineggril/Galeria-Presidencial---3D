@@ -1,4 +1,4 @@
-import {backendConfig, isGuestMode, loadSession} from './account.js';
+import {backendConfig, isGuestMode, loadSession, api} from './account.js';
 import {CATALOG, ROOMS} from './catalog.js';
 
 const status = document.getElementById('admin-status');
@@ -277,8 +277,81 @@ function render() {
     content.innerHTML = '<p>Use a página principal para entrar. A verificação de privilégio administrativo ocorre no backend.</p>';
     return;
   }
-  status.textContent = 'Sessão detectada. A listagem e edição do acervo exigem endpoint protegido e papel administrativo validado no servidor. Rascunhos locais são apenas protótipo.';
-  renderList();
+  status.textContent = 'Verificando permissão administrativa no servidor…';
+  renderAdminPanel();
+}
+
+/* ---------------- painel administrativo (permissão verificada no servidor a cada chamada) */
+async function renderAdminPanel() {
+  const users = await api('GET', '/admin/users');
+  if (!users.ok) {
+    status.textContent = users.status === 403 ? 'Acesso administrativo negado. Esta conta não tem papel de administrador no servidor.' : (users.message || 'Não foi possível verificar a permissão.');
+    content.replaceChildren(el('p', 'Alterar variáveis ou dados no navegador não concede acesso: o servidor confere o papel da conta em cada operação.'));
+    return;
+  }
+  status.textContent = 'Administrador verificado pelo servidor.';
+  content.replaceChildren();
+  const tabs = el('div', undefined, 'narration-controls');
+  const area = el('div');
+  const sections = {
+    'Contas e permissões': () => renderUsers(area),
+    'Ranking': () => renderRankingHealth(area),
+    'Logs técnicos': () => renderLogs(area),
+    'Conteúdo do acervo': () => { area.replaceChildren(); renderList(); }
+  };
+  for (const [label, fn] of Object.entries(sections)) { const b = el('button', label); b.type = 'button'; b.onclick = fn; tabs.append(b); }
+  content.append(tabs, area);
+  renderUsers(area, users.items);
+}
+
+function cell(tr, text) { tr.append(el('td', text)); }
+async function renderUsers(area, preloaded) {
+  const r = preloaded ? {ok: true, items: preloaded} : await api('GET', '/admin/users');
+  area.replaceChildren(el('h2', 'Contas e permissões'));
+  if (!r.ok) { area.append(el('p', r.message || 'Erro ao carregar contas.')); return; }
+  area.append(el('p', 'Professores só organizam turmas após verificação. Apelidos ocultados deixam de aparecer no ranking. Contas suspensas têm as sessões encerradas.', 'disclaimer'));
+  const wrap = el('div', undefined, 'table-scroll');
+  const t = el('table', undefined, 'rank-table');
+  const head = el('tr'); ['Nome', 'Apelido', 'E-mail', 'Perfil', 'Papel', 'Pontos', 'Ações'].forEach(h => { const th = el('th', h); th.scope = 'col'; head.append(th); });
+  const thead = el('thead'); thead.append(head); t.append(thead);
+  const body = el('tbody');
+  for (const u of r.items) {
+    const tr = el('tr');
+    cell(tr, u.name); cell(tr, (u.nickname || '—') + (u.nicknameHidden ? ' (oculto)' : '') + (u.rankingOptIn ? ' · ranking' : ''));
+    cell(tr, u.email); cell(tr, u.profileType + (u.profileType === 'professor' ? ' · ' + (u.teacherStatus || 'pending') : ''));
+    cell(tr, u.role + (u.disabled ? ' · suspensa' : '')); cell(tr, String(u.points));
+    const td = el('td');
+    const act = (label, payload) => { const b = el('button', label, 'text-button'); b.type = 'button'; b.onclick = async () => { const x = await api('POST', '/admin/users/' + u.id, payload); if (!x.ok) alertLine(area, x.message); renderUsers(area); }; td.append(b); };
+    if (u.profileType === 'professor' && u.teacherStatus !== 'approved') act('Aprovar professor', {teacherStatus: 'approved'});
+    if (u.profileType === 'professor' && u.teacherStatus !== 'rejected') act('Recusar professor', {teacherStatus: 'rejected'});
+    act(u.nicknameHidden ? 'Reexibir apelido' : 'Ocultar apelido', {nicknameHidden: !u.nicknameHidden});
+    act(u.disabled ? 'Reativar' : 'Suspender', {disabled: !u.disabled});
+    act(u.role === 'admin' ? 'Remover admin' : 'Tornar admin', {role: u.role === 'admin' ? 'visitor' : 'admin'});
+    tr.append(td); body.append(tr);
+  }
+  t.append(body); wrap.append(t); area.append(wrap);
+}
+function alertLine(area, msg) { const p = el('p', msg || 'Operação recusada.', 'form-status error'); p.setAttribute('role', 'alert'); area.prepend(p); }
+
+async function renderRankingHealth(area) {
+  const r = await api('GET', '/admin/ranking');
+  area.replaceChildren(el('h2', 'Funcionamento do ranking'));
+  if (!r.ok) { area.append(el('p', r.message || 'Erro.')); return; }
+  const ul = el('ul');
+  [['Contas', r.users], ['Optaram por participar', r.optedIn], ['Participantes com pontos', r.participants], ['Apelidos ocultados', r.hidden],
+   ['Recompensas aceitas (total)', r.stats.accepted], ['Ações recusadas (total)', r.stats.rejected], ['Ações recusadas (24 h)', r.rejectedLast24h], ['Logins com falha (24 h)', r.failedSigninsLast24h]]
+    .forEach(([k, v]) => ul.append(el('li', k + ': ' + v)));
+  area.append(ul, el('h3', 'Dez primeiros (geral)'));
+  const ol = el('ol'); r.top.forEach(e => ol.append(el('li', e.nickname + ' · ' + e.points + ' pts'))); area.append(ol);
+}
+
+async function renderLogs(area) {
+  const r = await api('GET', '/admin/logs');
+  area.replaceChildren(el('h2', 'Logs técnicos (últimos 200)'), el('p', 'Os registros guardam tipo de evento, data e identificadores internos. Não guardam senhas, tokens nem e-mails.', 'disclaimer'));
+  if (!r.ok) { area.append(el('p', r.message || 'Erro.')); return; }
+  const ol = el('ol', undefined, 'diary');
+  r.items.forEach(e => ol.append(el('li', new Date(e.at).toLocaleString('pt-BR') + ' · ' + e.type + (e.actor ? ' · conta ' + e.actor.slice(0, 8) : '') + (e.detail ? ' · ' + JSON.stringify(e.detail) : ''))));
+  area.append(ol);
 }
 
 render();
