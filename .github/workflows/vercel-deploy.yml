@@ -1,0 +1,42 @@
+name: Publica no Vercel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: publicacao-vercel
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    name: Testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Roda a suíte de testes
+        run: npm test
+
+  publicar:
+    name: Publica na Vercel
+    needs: verificar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Aciona o hook de deploy da Vercel (branch main)
+        env:
+          DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEPLOY_HOOK:-}" ]; then
+            echo "::warning::Secret VERCEL_DEPLOY_HOOK não configurado; publicação na Vercel pulada."
+            exit 0
+          fi
+          curl -fsS --retry 3 --retry-delay 5 -X POST "${DEPLOY_HOOK}"
+          echo ""
+          echo "Deploy acionado na Vercel a partir de main."
