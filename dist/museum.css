@@ -572,10 +572,10 @@ dialog.detail-dialog>.dialog-head{grid-column:1/-1;margin:0;padding:6px 8px 6px 
 /* Botões de ferramenta: estado aberto visível. */
 #help-button[aria-expanded=true],#more-button[aria-expanded=true]{background:var(--ink);color:#fff}
 #help-button,#more-button{min-width:44px;min-height:44px}
-/* "Mais opções": no computador os botões ficam na barra; em telas menores, num menu recolhível. */
+/* "Mais opções": em telas largas (acima de 1500 px) os botões ficam na barra; abaixo, num menu recolhível. */
 #more-button{display:none}
 .scene-more{display:contents}
-@media (max-width:1100px){
+@media (max-width:1500px){
  #more-button{display:inline-flex;align-items:center;justify-content:center;font-size:22px}
  .scene-more{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:12;flex-direction:column;gap:4px;min-width:220px;max-width:calc(100vw - 24px);padding:6px;background:var(--paper,#f6f3eb);border:1px solid #d9d5c8;border-radius:12px;box-shadow:0 14px 34px #10251f45}
  .scene-more.open{display:flex}
@@ -620,3 +620,88 @@ dialog.detail-dialog>.dialog-head{grid-column:1/-1;margin:0;padding:6px 8px 6px 
 .scene-more{z-index:var(--z-menu)}
 .transition-veil{z-index:var(--z-veil)}
 .audio-dock{z-index:var(--z-dock)}
+
+/* ==== v0.16: HUD reorganizado, visitas guiadas, objetos, configurações ==== */
+.hud-main{display:contents}
+.hud-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:16px}
+.hud-button .hud-label{font:600 12px Arial,sans-serif}
+/* Na barra, só o ícone (nome acessível em aria-label e dica em title); no menu "⋯", ícone e rótulo. */
+.hud-main .hud-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hud-main .hud-button{min-width:44px;padding:0 8px}
+.hud-button[aria-expanded=true],#hud-audio[aria-pressed=true]{background:var(--ink);color:#fff}
+/* Menu "⋯" com atalhos secundários: aparece sempre que houver algo dentro (HUD simplificado ou tela estreita). */
+.scene-tools[data-hud=simples] #more-button{display:inline-flex;align-items:center;justify-content:center;font-size:22px}
+.scene-tools[data-hud=simples] .scene-more{display:none;position:absolute;top:calc(100% + 6px);right:0;flex-direction:column;gap:4px;min-width:220px;max-width:calc(100vw - 24px);max-height:min(70dvh,520px);overflow:auto;padding:6px;background:var(--paper,#f6f3eb);border:1px solid #d9d5c8;border-radius:12px;box-shadow:0 14px 34px #10251f45}
+.scene-tools[data-hud=simples] .scene-more.open{display:flex}
+.scene-tools .scene-more .hud-button{display:flex;justify-content:flex-start;width:100%;min-height:44px;padding:0 12px;text-align:left;border-radius:8px}
+.scene-tools .scene-more .hud-button .hud-label{position:static;width:auto;height:auto;clip:auto;font:500 14px Arial,sans-serif}
+.rooms-menu{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:var(--z-menu);flex-direction:column;gap:4px;min-width:240px;max-width:calc(100vw - 24px);padding:6px;background:var(--paper,#f6f3eb);border:1px solid #d9d5c8;border-radius:12px;box-shadow:0 14px 34px #10251f45}
+.scene-tools .rooms-menu.open{display:flex}
+.rooms-menu .tool-button{display:flex;justify-content:flex-start;width:100%;min-height:44px;padding:0 12px;font:500 14px Arial,sans-serif;text-align:left}
+.rooms-menu [aria-current=true]{font-weight:700;border-color:var(--ink)}
+.fps-meter{position:absolute;top:calc(100% + 6px);left:0;padding:4px 8px;border-radius:6px;background:#10251fd9;color:#fff;font:600 12px/1.3 ui-monospace,Consolas,monospace;pointer-events:none}
+/* Painel da visita guiada (não modal). */
+.tour-panel{position:absolute;right:12px;bottom:12px;z-index:var(--z-panel);width:min(380px,calc(100% - 24px));max-height:calc(100% - 96px);overflow:auto;overscroll-behavior:contain;padding:0 18px 16px;background:var(--paper,#f6f3eb);border:1px solid #d9d5c8;border-radius:12px;box-shadow:0 18px 40px #10251f40;color:var(--ink)}
+.tour-panel[hidden]{display:none}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;padding:10px 0 4px;background:inherit}
+.panel-head .dialog-kind{font:700 11px Arial,sans-serif;letter-spacing:1.2px;text-transform:uppercase;color:#7b6435}
+.tour-title{font:400 22px/1.2 Georgia,serif;margin:2px 0 10px}
+.tour-choose{display:flex;flex-direction:column;gap:8px}
+.tour-option{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:12px;text-align:left;background:#fff;border:1px solid #cfc7b4;border-radius:10px;cursor:pointer}
+.tour-option strong{font:700 15px Arial,sans-serif}.tour-option small{font:13px/1.4 Arial,sans-serif;color:#4a5752}
+.tour-resume{padding:10px 12px;border:1px solid #d4b879;border-radius:10px;background:#fbf4e3}
+.tour-resume p{margin:0 0 8px;font:14px/1.4 Arial,sans-serif}
+.tour-step{margin:0;font:700 12px Arial,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#7b6435}
+.tour-stop-title{font:400 19px/1.25 Georgia,serif;margin:4px 0 6px}
+.tour-stop-text{font:15px/1.5 Arial,sans-serif;margin:0 0 10px}
+.tour-progress-bar{height:6px;border-radius:3px;background:#e4dfd2;overflow:hidden;margin-bottom:10px}
+.tour-progress-bar span{display:block;height:100%;width:0;background:var(--ink)}
+.tour-actions{display:flex;flex-wrap:wrap;gap:6px}
+.tour-actions button{min-height:44px;padding:0 12px}
+@media (max-width:700px){.tour-panel{left:8px;right:8px;bottom:8px;width:auto;max-height:55%}}
+/* Transição entre salas: botão de pular. */
+.veil-skip{align-self:center;margin-top:10px;min-height:44px;padding:0 18px;border-radius:22px;border:1px solid #d4b879;background:transparent;color:#f3eee0;font:600 14px Arial,sans-serif;cursor:pointer}
+.veil-skip:focus-visible{outline:3px solid #f3d58f;outline-offset:2px}
+.transition-veil.instant,.transition-veil.instant.out{animation:none}
+/* Passaporte: carimbos e etapas de missões. */
+.stamp-grid{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;padding:0;margin:0 0 16px}
+.stamp{display:flex;flex-direction:column;gap:2px;padding:10px;border:2px dashed #cfc7b4;border-radius:10px;color:#5d6762}
+.stamp.stamped{border-style:solid;border-color:#8a6a2f;background:#fbf4e3;color:var(--ink)}
+.stamp-num{font:700 20px Georgia,serif}.stamp strong{font:700 13px Arial,sans-serif}.stamp small{font:12px Arial,sans-serif}
+.mission-steps{margin:6px 0 0;padding-left:18px;font:13px/1.5 Arial,sans-serif}
+.mission-steps .done{color:#2c5d4f}
+.mission-bar{margin:6px 0 2px}
+.mission-debrief{margin:6px 0 0;font:13px/1.5 Arial,sans-serif;color:#2c5d4f}
+.diary-section .text-button{min-height:32px;padding:0 6px;font-size:13px}
+/* Janela do objeto histórico. */
+.object-question{margin:12px 0;padding:10px 12px;border-left:3px solid #d4b879;background:#fbf4e3}
+.object-question h3{margin:0 0 4px;font:700 13px Arial,sans-serif;text-transform:uppercase;letter-spacing:.8px}
+.object-question p{margin:0;font:15px/1.5 Arial,sans-serif}
+.object-sources{margin:6px 0 0;padding-left:18px;font:14px/1.5 Arial,sans-serif}
+/* Configurações. */
+.settings-form{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.settings-form fieldset{border:1px solid #d9d5c8;border-radius:10px;padding:10px 14px 12px;display:flex;flex-direction:column;gap:8px}
+.settings-form legend{font:700 14px Arial,sans-serif;padding:0 6px}
+.settings-form label:not(.check){font:600 13px Arial,sans-serif}
+.settings-form select,.settings-form input[type=range]{min-height:44px;width:100%}
+.settings-form .check{display:flex;align-items:flex-start;gap:10px;min-height:44px;font:14px/1.4 Arial,sans-serif}
+.settings-form .check input{width:22px;height:22px;margin-top:2px;flex:none}
+.settings-form .check small{display:block;color:#5d6762}
+.dialog-footer{display:flex;justify-content:space-between;gap:8px;margin-top:14px}
+/* Tamanho do texto e contraste reforçado (escolhas do visitante). */
+html.text-large main>section:not(.gallery),html.text-large dialog>:not(.dialog-head),html.text-large .tour-panel,html.text-large .onboarding,html.text-large .toast{zoom:var(--text-scale,1)}
+html.high-contrast{--ink:#000;--muted:#222;--gold:#6b4e12}
+html.high-contrast body{color:#000}
+html.high-contrast .text-button,html.high-contrast a{text-decoration:underline}
+html.high-contrast button,html.high-contrast .tool-button{border-color:#000!important}
+html.high-contrast :focus-visible{outline:3px solid #000!important;outline-offset:2px}
+html.high-contrast .stamp,html.high-contrast small,html.high-contrast .form-hint{color:#000}
+html.reduce-motion *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+/* Menus da barra cabem dentro da galeria (que tem altura limitada em telas pequenas). */
+.scene-tools .scene-more.open,.scene-tools .rooms-menu.open{max-height:var(--menu-max,70vh);overflow-y:auto;overscroll-behavior:contain}
+/* Ações da sala: quebram linha no computador (a linha ganhou objetos, visitas e diário); o quiz segue em destaque. */
+.room-actions button:last-child{background:#e7e2d7;color:var(--ink)}
+.room-actions #start-quiz{background:var(--ink);color:#fff}
+@media (min-width:701px){.room-description{flex-wrap:wrap}.room-actions{flex-wrap:wrap;flex-shrink:1;justify-content:flex-end;max-width:min(560px,100%)}.room-actions button{flex:0 1 auto}}
+/* Menu do topo cabe entre 1024 e 1180 px. */
+@media (min-width:701px) and (max-width:1180px){.masthead nav{gap:6px}.masthead nav button{padding-left:6px;padding-right:6px;font-size:13px}}

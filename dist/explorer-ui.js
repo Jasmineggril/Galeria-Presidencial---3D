@@ -16,6 +16,9 @@ import {validateSignIn, validateSignUp, validateEmail, validateNickname, validat
 import {recordAction, loadScore, loadPassport, loadRanking, scoreMode, guestSnapshot, importGuestProgress} from './score-store.js';
 import {summarize, POINTS, LEVELS, MISSIONS, awardLabel, MAX_POINTS} from './ranking.js';
 import {CATALOG, ROOMS} from './catalog.js';
+import {OBJECTS, OBJECT_KINDS, objectById} from './objects.js';
+import {GUIDES, guideByRoom} from './guides.js';
+import {investigationProgress} from './missions.js';
 import {loadAvatar, renderAvatarPreview} from './avatar.js';
 
 const $ = id => document.getElementById(id);
@@ -239,7 +242,10 @@ export function createExplorerUI(deps) {
       ['Posição geral', p.mode === 'convidado' ? 'Sem ranking (convidado)' : !p.participating ? 'Não participa' : pos?.position ? pos.position + 'º' : 'Sem pontos ainda'],
       ['Salas visitadas', s.roomsVisited.length + ' de 6'],
       ['Quizzes realizados', String(s.quizzesDone)],
-      ['Missões concluídas', s.missions.filter(x => x.done).length + ' de ' + s.missions.length],
+      ['Investigações concluídas', s.investigations.filter(x => x.complete).length + ' de ' + s.investigations.length],
+      ['Desafios de domínio', s.missions.filter(x => x.done).length + ' de ' + s.missions.length],
+      ['Personagens encontrados', s.guidesMet.length + ' de ' + GUIDES.length],
+      ['Objetos examinados', s.objectsSeen.length + ' de ' + OBJECTS.length],
       ['Medalhas', s.achievements.filter(a => a.unlocked).length + ' de ' + s.achievements.length]
     ];
     if (!compact) items.push(['Presidentes conhecidos', s.met + ' de ' + CATALOG.length], ['Acertos na 1ª tentativa', String(s.firstTryCorrect)]);
@@ -413,6 +419,7 @@ export function createExplorerUI(deps) {
     if (name === 'passport') renderPassport();
     if (name === 'board') renderBoard();
     if (name === 'rules') renderRules();
+    if (name === 'diary') renderDiary();
   }
   wireTabs('[data-rtab]', 'rtab', setRankTab);
   roomOptions($('board-room'), false);
@@ -462,7 +469,20 @@ export function createExplorerUI(deps) {
     }
     root.append(medals);
 
-    root.append(el('h3', 'Missões históricas'));
+    // Carimbos: um por sala visitada.
+    root.append(el('h3', 'Carimbos das salas'));
+    const stamps = el('ul', undefined, 'stamp-grid');
+    for (const r of ROOMS) {
+      const at = loadScore().rooms[r.id], li = el('li', undefined, 'stamp' + (at ? ' stamped' : ''));
+      li.append(el('span', pad2(r.id), 'stamp-num'), el('strong', r.title), el('small', at ? 'Visitada em ' + fmtDate(at) : 'Ainda não visitada'));
+      stamps.append(li);
+    }
+    root.append(stamps);
+
+    root.append(el('h3', 'Missões de investigação'));
+    root.append(investigationList(s.investigations));
+
+    root.append(el('h3', 'Desafios de domínio'));
     const ml = el('ul', undefined, 'mission-list');
     for (const m of s.missions) { const li = el('li', undefined, m.done ? 'done' : ''); li.append(el('strong', (m.done ? '✓ ' : '○ ') + m.title), el('small', m.description + (m.done ? ' Concluída.' : ''))); ml.append(li); }
     root.append(ml);
@@ -474,6 +494,56 @@ export function createExplorerUI(deps) {
     if (s.history.length) { const ol = el('ol', undefined, 'diary'); s.history.slice(0, 40).forEach(h => ol.append(el('li', fmtDate(h.at) + ' · +' + h.points + ' · ' + awardLabel(h.id)))); hist.append(ol); }
     else hist.append(el('p', 'Nenhum ponto ainda.'));
     root.append(diary, hist);
+  }
+
+  /** Lista de missões de investigação com etapas e retorno educativo. */
+  function investigationList(list) {
+    const ul = el('ul', undefined, 'mission-list investigations');
+    for (const m of list) {
+      const li = el('li', undefined, m.complete ? 'done' : '');
+      li.append(el('strong', (m.complete ? '✓ ' : m.started ? '◐ ' : '○ ') + m.title + ' · Sala ' + pad2(m.room)), el('small', m.goal));
+      const bar = el('div', undefined, 'level-bar mission-bar'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Etapas de ' + m.title); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(m.total)); bar.setAttribute('aria-valuenow', String(m.done));
+      const fill = el('span'); fill.style.width = (m.done / m.total * 100) + '%'; bar.append(fill);
+      const steps = el('ol', undefined, 'mission-steps');
+      for (const st of m.steps) { const s2 = el('li', (st.done ? '✓ ' : '○ ') + st.label, st.done ? 'done' : ''); steps.append(s2); }
+      li.append(bar, el('small', m.done + ' de ' + m.total + ' etapas'), steps);
+      if (m.complete) li.append(el('p', 'Retorno: ' + m.debrief, 'mission-debrief'));
+      ul.append(li);
+    }
+    return ul;
+  }
+
+  /** Diário de descobertas: funciona sem a sala 3D, com atalhos para fichas, objetos e guias. */
+  function renderDiary() {
+    const root = $('rpanel-diary'), score = loadScore(), s = summarize(score);
+    root.replaceChildren(el('p', 'Tudo o que você descobriu na visita, com atalhos para revisar. Nada aqui exige caminhar pela sala 3D.', 'ranking-mode'));
+    const btn = (label, fn) => { const b = el('button', label, 'text-button'); b.type = 'button'; b.onclick = fn; return b; };
+    const section = (title, count, build, empty) => {
+      const d = el('details', undefined, 'profile-section diary-section'); d.open = count > 0;
+      d.append(el('summary', title + ' (' + count + ')'));
+      if (count) d.append(build()); else d.append(el('p', empty, 'empty-state'));
+      root.append(d);
+    };
+    section('Presidentes conhecidos', s.diary.length, () => { const ol = el('ol', undefined, 'diary'); for (const d of s.diary) { const p = CATALOG.find(x => x.id === d.id); const li = el('li', fmtDate(d.at) + ' · ' + (p?.name || d.id) + ' '); if (p) li.append(btn('Abrir ficha', () => { $('ranking-dialog').close(); deps.openPanel?.(p.id); })); ol.append(li); } return ol; }, 'Abra a ficha de um presidente para começar.');
+    const seen = s.objectsSeen.map(o => ({...o, obj: objectById(o.id)})).filter(o => o.obj);
+    const docs = seen.filter(o => ['documento', 'livro', 'cedula'].includes(o.obj.kind)), things = seen.filter(o => !docs.includes(o));
+    const objList = list => () => { const ol = el('ol', undefined, 'diary'); for (const o of list) { const li = el('li', fmtDate(o.at) + ' · ' + o.obj.title + ' (Sala ' + pad2(o.obj.room) + ') '); li.append(btn('Rever', () => { $('ranking-dialog').close(); deps.openObject?.(o.id); })); ol.append(li); } return ol; };
+    section('Documentos encontrados', docs.length, objList(docs), 'Examine um documento numa vitrine ou pelo botão “Objetos desta sala”.');
+    section('Objetos examinados', things.length, objList(things), 'Mapas, plantas, máquinas e cédulas aparecem aqui depois de examinados.');
+    section('Personagens encontrados', s.guidesMet.length, () => { const ol = el('ol', undefined, 'diary'); for (const r of s.guidesMet) { const g = guideByRoom(r); const li = el('li', 'Sala ' + pad2(r) + ' · ' + g.short + ' (' + g.role + ') '); li.append(btn('Conversar de novo', () => { $('ranking-dialog').close(); deps.openGuide?.(r); })); ol.append(li); } return ol; }, 'Converse com o guia translúcido de uma sala.');
+    section('Missões realizadas', s.investigations.filter(m => m.started).length, () => investigationList(s.investigations.filter(m => m.started)), 'Pergunte ao guia: “Você tem alguma missão para mim?”.');
+    // Recomendações a partir do que falta, sem inventar conteúdo.
+    const recs = [];
+    for (const r of ROOMS) {
+      const q = s.quizzes['sala-' + r.id];
+      if (q && q.best < 0.8) recs.push({text: 'Sala ' + pad2(r.id) + ': seu melhor resultado no quiz foi ' + Math.round(q.best * 100) + '%. Reveja as fichas e tente de novo.', action: ['Refazer o quiz', () => { $('ranking-dialog').close(); deps.startRoomQuiz?.(r.id); }]});
+      if (score.rooms[r.id]) {
+        const pending = OBJECTS.filter(o => o.room === r.id && !score.objects[o.id]);
+        if (pending.length) recs.push({text: 'Sala ' + pad2(r.id) + ': ainda falta examinar ' + pending.map(o => '“' + o.title + '”').join(' e ') + '.', action: ['Examinar', () => { $('ranking-dialog').close(); deps.openObject?.(pending[0].id); }]});
+        if (!score.guides[r.id]) recs.push({text: 'Sala ' + pad2(r.id) + ': converse com ' + guideByRoom(r.id).short.toLowerCase() + ' para entender o contexto.', action: ['Conversar', () => { $('ranking-dialog').close(); deps.openGuide?.(r.id); }]});
+      }
+    }
+    section('Conteúdos recomendados para revisar', recs.length, () => { const ul = el('ul', undefined, 'diary'); for (const r of recs) { const li = el('li', r.text + ' '); li.append(btn(r.action[0], r.action[1])); ul.append(li); } return ul; }, 'Nada pendente nas salas que você visitou. Que tal a revisão geral?');
   }
 
   async function renderBoard() {
@@ -545,11 +615,19 @@ export function createExplorerUI(deps) {
     const local = loadScore();
     if (action.type === 'meet' && local.met[action.id]) return;
     if (action.type === 'room' && local.rooms[action.room]) return;
+    if (action.type === 'guide' && local.guides[action.room]) return;
+    if (action.type === 'object' && local.objects[action.id]) return;
     const before = summarize(local);
     const r = await recordAction(action);
     updateHud();
     if (action.type === 'quiz' && r.reason === 'too-fast') { deps.toast('Quiz registrado sem novos pontos: aguarde alguns segundos entre um quiz e outro.'); return; }
-    if (!r.gained?.length) return;
+    // Etapa de missão de investigação cumprida (mesmo sem pontos, como conversar com o guia).
+    const prog = r.summary?.investigations || investigationProgress(loadScore());
+    const advanced = prog.find(m => { const b = before.investigations.find(x => x.id === m.id); return b && m.done > b.done; });
+    const finished = r.gained?.find(g => g.kind === 'investigation');
+    if (!r.gained?.length) { if (advanced && !advanced.complete) deps.toast('Missão “' + advanced.title + '”: ' + advanced.done + ' de ' + advanced.total + ' etapas.'); return; }
+    if (finished) { const m = prog.find(x => 'investigation:' + x.id === finished.id); if (m) { deps.toast('Missão concluída: ' + m.title + '. ' + m.debrief + ' (+' + finished.points + ' pts)'); return; } }
+    if (advanced && !advanced.complete) setTimeout(() => deps.toast('Missão “' + advanced.title + '”: ' + advanced.done + ' de ' + advanced.total + ' etapas.'), 4600);
     const total = r.gained.reduce((n, g) => n + g.points, 0);
     const after = r.summary;
     const parts = ['+' + total + ' pontos de explorador' + (r.mode === 'convidado' ? ' (local)' : '') + ': ' + r.gained[0].label + (r.gained.length > 1 ? ' e mais ' + (r.gained.length - 1) + ' conquista(s)' : '') + '.'];

@@ -15,10 +15,10 @@ test('há exatamente um guia por sala, nas seis salas do acervo', () => {
   for (const r of ROOMS) assert.equal(guideByRoom(r.id).room, r.id);
 });
 
-test('todo guia responde às seis opções de diálogo pedidas', () => {
+test('todo guia responde às sete opções de diálogo pedidas', () => {
   assert.deepEqual(TOPICS.map(t => t.label), [
     'Quem representa esta época?', 'O que aconteceu neste período?', 'Quais transformações marcaram esse momento histórico?',
-    'Quais presidentes posso conhecer aqui?', 'O que devo observar nesta sala?', 'Você pode me explicar melhor este contexto?'
+    'Quais presidentes posso conhecer aqui?', 'O que devo observar nesta sala?', 'Você pode me explicar melhor este contexto?', 'Você tem alguma missão para mim?'
   ]);
   for (const g of GUIDES) for (const t of TOPICS) assert.ok(guideAnswer(g.room, t.id).length >= 2, g.id + ' → ' + t.id);
 });

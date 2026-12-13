@@ -38,7 +38,7 @@ test('bancos e portas ganham destaque visual por proximidade e por cursor', () =
 
 test('toda janela é <dialog> com título ligado e cabeçalho fixo com × "Fechar janela" de 44 px', () => {
   const dialogs = [...html.matchAll(/<dialog id="([^"]+)"[^>]*aria-labelledby="([^"]+)"[^>]*>([\s\S]*?)<\/dialog>/g)];
-  assert.equal(dialogs.length, 8);
+  assert.equal(dialogs.length, 10);
   for (const [, id, label, body] of dialogs) {
     assert.ok(html.includes(`id="${label}"`), `${id}: título ${label} existe`);
     assert.match(body, /^<div class="dialog-head"><span class="dialog-kind" aria-hidden="true">[^<]+<\/span><button class="close-dialog" data-close aria-label="Fechar janela" title="Fechar \(Esc\)" type="button">×<\/button><\/div>/,

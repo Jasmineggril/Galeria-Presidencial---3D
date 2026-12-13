@@ -16,7 +16,7 @@ function quiz(room, correct, ids = QUESTION_BANK[room].slice(0, ROOM_SESSION_SIZ
 }
 
 test('pontuação por atividade segue a tabela', () => {
-  assert.deepEqual({...POINTS}, {meet: 10, quiz: 50, firstTry: 20, mission: 100, explore: 50, tour: 200});
+  assert.deepEqual({...POINTS}, {meet: 10, quiz: 50, firstTry: 20, mission: 100, explore: 50, tour: 200, object: 10, investigation: 80});
   let r = applyAction(emptyScore(), {type: 'meet', id: 'deodoro'}, T0);
   assert.equal(r.ok, true); assert.equal(pointsOf(r.state).points, 10);
   r = applyAction(r.state, quiz(1, 3), T0);
@@ -101,7 +101,7 @@ test('níveis progressivos e máximo coerente', () => {
   assert.deepEqual(LEVELS.map(l => l.name), ['Iniciante da História', 'Aprendiz da República', 'Explorador Histórico', 'Guardião da Memória', 'Mestre da História Brasileira']);
   for (let i = 1; i < LEVELS.length; i++) assert.ok(LEVELS[i].min > LEVELS[i - 1].min);
   assert.ok(LEVELS.at(-1).min < MAX_POINTS, 'o nível máximo é alcançável');
-  assert.equal(MAX_POINTS, 36 * 10 + 7 * 50 + 60 * 20 + 6 * 150 + 200);
+  assert.equal(MAX_POINTS, 36 * 10 + 7 * 50 + 60 * 20 + 6 * 150 + 200 + 12 * 10 + 6 * 80);
   assert.equal(levelFor(0).name, 'Iniciante da História');
   assert.equal(levelFor(299).id, 'iniciante'); assert.equal(levelFor(300).id, 'aprendiz');
   assert.equal(levelFor(MAX_POINTS).id, 'mestre'); assert.equal(levelFor(MAX_POINTS).progress, 1);

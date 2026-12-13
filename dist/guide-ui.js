@@ -6,6 +6,7 @@
  * legenda da frase em andamento; sem síntese disponível, o texto continua completo.
  */
 import {GUIDES, GUIDE_NOTICE, TOPICS, KIND_LABELS, guideByRoom, guideAnswer, sourcesFor, plainText, missionFor} from './guides.js';
+import {investigationByRoom} from './missions.js';
 import {ROOMS} from './catalog.js';
 import {Narrator} from './narrator.js';
 
@@ -13,7 +14,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
 const pad2 = n => String(n).padStart(2, '0');
 
-export function createGuideUI({openDialog, onSpeak = () => {}, openPanel = () => {}, startQuiz = () => {}, openPassport = () => {}, stopOtherAudio = () => {}} = {}) {
+export function createGuideUI({openDialog, onSpeak = () => {}, openPanel = () => {}, startQuiz = () => {}, openPassport = () => {}, stopOtherAudio = () => {}, onMeet = () => {}, openObjects = () => {}} = {}) {
   const dialog = $('guide-dialog');
   let guide = null, topic = null, segments = [];
   const narrator = new Narrator({onChange: renderVoice});
@@ -41,13 +42,18 @@ export function createGuideUI({openDialog, onSpeak = () => {}, openPanel = () =>
     const about = $('guide-about'); about.replaceChildren();
     about.append(el('p', 'Aparência: ' + guide.look.description), el('p', 'A figura é translúcida para indicar que é uma reconstrução educativa, como uma memória do período, e não um retrato.'), el('p', 'Os trechos marcados como “Dramatização educativa” foram criados para a visita. Os “Fatos documentados” indicam a ficha do acervo ou o documento oficial em que se apoiam. As “Simplificações pedagógicas” resumem fatos documentados em linguagem acessível.'));
     const reflect = $('guide-reflect'); reflect.replaceChildren(...guide.reflect.map(q => el('li', q)));
-    const m = missionFor(guide.room), box = $('guide-mission'); box.replaceChildren();
-    if (m) {
-      box.append(el('p', m.title, 'guide-mission-title'), el('p', m.description), el('p', guide.route), el('p', 'Conversar com o guia não dá pontos: a missão é registrada no passaporte quando você conhece os presidentes e faz o quiz.', 'quiz-save-note'));
+    const inv = investigationByRoom(guide.room), mastery = missionFor(guide.room), box = $('guide-mission'); box.replaceChildren();
+    if (inv) {
+      box.append(el('p', inv.title, 'guide-mission-title'), el('p', inv.goal));
+      const ol = el('ol', undefined, 'guide-mission-steps'); for (const st of inv.steps) ol.append(el('li', st.label)); box.append(ol);
+      box.append(el('p', guide.route));
+      if (mastery) box.append(el('p', 'Desafio de domínio: ' + mastery.description, 'quiz-save-note'));
+      box.append(el('p', 'Missões são opcionais. O progresso de cada etapa aparece no passaporte e no diário.', 'quiz-save-note'));
       const row = el('div', undefined, 'guide-mission-actions');
+      const o = el('button', 'Objetos desta sala', 'text-button'); o.type = 'button'; o.onclick = () => { dialog.close(); openObjects(guide.room); };
       const q = el('button', 'Fazer o quiz desta sala', 'text-button'); q.type = 'button'; q.onclick = () => { dialog.close(); startQuiz(); };
       const p = el('button', 'Ver meu passaporte', 'text-button'); p.type = 'button'; p.onclick = () => { dialog.close(); openPassport(); };
-      row.append(q, p); box.append(row);
+      row.append(o, q, p); box.append(row);
     }
   }
 
@@ -108,6 +114,7 @@ export function createGuideUI({openDialog, onSpeak = () => {}, openPanel = () =>
     renderSegments(guide.greeting, '');
     openDialog(dialog);
     onSpeak(guide);
+    onMeet(guide.room);
     $('guide-title').focus();
   }
 
@@ -117,5 +124,5 @@ export function createGuideUI({openDialog, onSpeak = () => {}, openPanel = () =>
   dialog.addEventListener('close', () => narrator.stop());
   renderVoice(narrator.snapshot());
 
-  return {open, stop: () => narrator.stop(), get current() { return guide; }, get segments() { return segments; }};
+  return {open, stop: () => narrator.stop(), setVolume: v => narrator.setVolume(v), get current() { return guide; }, get segments() { return segments; }};
 }

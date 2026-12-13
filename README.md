@@ -9,7 +9,7 @@ Explore seis salas históricas, conheça os presidentes por meio de bustos tridi
 
 > Projeto acadêmico em desenvolvimento. Os bustos são representações estilizadas e provisórias, sem fidelidade facial garantida.
 
-Versão do pacote: 0.15.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
+Versão do pacote: 0.16.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
 
 ## 🎯 Objetivo
 
@@ -232,6 +232,16 @@ Sem marcações temporais reais, o sistema apresenta o roteiro completo. A anima
 - Fontes, posição na sala, testes e limites em [docs/guias-historicos.md](docs/guias-historicos.md).
 
 A publicação estática do frontend não ativa automaticamente esses serviços.
+
+### Objetos, missões, visitas guiadas e configurações (0.16.0)
+
+- **Objetos históricos**: 12 vitrines, duas por sala, com documentos, cédulas, mapa, planta e máquina de escrever. Todas são **recriações ilustrativas**, com data, contexto, pergunta para pensar e fonte oficial. Também abrem pelo botão "Objetos desta sala", sem caminhar.
+- **Missões de investigação**: uma por sala, oferecidas pelo guia em "Você tem alguma missão para mim?". O progresso é retomável, a missão não exige a cantina e termina com um retorno educativo.
+- **Passaporte e diário**: carimbos por sala, personagens, objetos e investigações. O diário reúne descobertas e recomendações, com atalhos para fichas, objetos e guias.
+- **Visitas guiadas**: rápida (cerca de 5 min), intermediária (cerca de 15 min) e aprofundada (cerca de 30 min), com pausar, pular, voltar, retomar e encerrar. As durações são estimadas pelo tempo de leitura.
+- **HUD**: salas, passaporte, visitas, diário, inventário, ranking, áudio, configurações e ajuda, em modo completo ou simplificado.
+- **Configurações**: tamanho do texto, contraste reforçado, movimento, transição curta ou completa (com "Pular transição"), áudio, legendas e medidor de FPS.
+- Detalhes, medições e limitações em [docs/evolucao-0.16-2026-12.md](docs/evolucao-0.16-2026-12.md).
 
 ## 🗺️ Salas históricas
 
@@ -538,7 +548,7 @@ Executar os testes de integração do backend:
 node --test tests/backend.integration.test.js
 ```
 
-Na última execução, em 12/12/2026, `npm run check` passou os **176 testes**, e `python -m unittest tests/eleven_alignment_test.py tests/qr_decode_test.py` passou os 5 testes em Python. A cobertura inclui:
+Na última execução, em 12/12/2026, `npm run check` passou os **191 testes** (18 deles de integração do backend), e `python -m unittest tests/eleven_alignment_test.py tests/qr_decode_test.py` passou os 5 testes em Python. A cobertura inclui:
 - catálogo, narração, modelos, movimento, câmeras, avatar e backend;
 - quizzes: estrutura das 60 questões, apoio nas fichas, sorteio, embaralhamento e pontuação;
 - interação: teclas, alcance, campos de texto e trava contra acionamento duplo;
@@ -551,7 +561,8 @@ Na última execução, em 12/12/2026, `npm run check` passou os **176 testes**, 
 - carteira: compras, saldo, duplicidade e recompensas, também no servidor;
 - rotas livres até bustos, totens, cantinas e portas;
 - ranking e contas: pontuação, duplicidade, empates, períodos, privacidade, sessões, bloqueio, permissões de professor e de administrador, LGPD (ver [docs/ranking-e-contas.md](docs/ranking-e-contas.md));
-- guias históricos: base de cada fato no acervo ou em documento oficial, aviso de personagem educativa, presidentes e contagens iguais ao acervo, posição livre e rotas preservadas (ver [docs/guias-historicos.md](docs/guias-historicos.md)).
+- guias históricos: base de cada fato no acervo ou em documento oficial, aviso de personagem educativa, presidentes e contagens iguais ao acervo, posição livre e rotas preservadas (ver [docs/guias-historicos.md](docs/guias-historicos.md));
+- objetos, missões e visitas: evidência literal e fonte oficial de cada fato, vitrines fora das rotas, progresso e pontos únicos das missões, durações e controles das visitas, configurações e medidor de FPS (ver [docs/evolucao-0.16-2026-12.md](docs/evolucao-0.16-2026-12.md)).
 
 A quantidade de testes deve ser consultada na saída da execução atual.
 

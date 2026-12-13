@@ -16,6 +16,8 @@
  */
 import {CATALOG, ROOMS} from './catalog.js';
 import {QUESTION_BANK, ALL_QUESTIONS, ROOM_SESSION_SIZE, GENERAL_PER_ROOM} from './quiz-bank.js';
+import {OBJECTS} from './objects.js';
+import {INVESTIGATIONS, stepDone, investigationProgress} from './missions.js';
 
 export const SCORE_VERSION = 1;
 
@@ -25,7 +27,9 @@ export const POINTS = Object.freeze({
   firstTry: 20,   // acertar uma questão na primeira tentativa
   mission: 100,   // concluir uma missão histórica
   explore: 50,    // explorar todos os objetos educativos (presidentes) de uma sala
-  tour: 200       // finalizar a visita às seis salas
+  tour: 200,      // finalizar a visita às seis salas
+  object: 10,     // examinar um objeto histórico pela primeira vez
+  investigation: 80 // concluir uma missão de investigação (todas as etapas)
 });
 
 /** Aproveitamento que caracteriza domínio do quiz (mesmo critério de progress.js). */
@@ -36,6 +40,7 @@ export const MIN_QUIZ_INTERVAL_MS = 15000;
 const BRT_OFFSET_MS = -3 * 3600 * 1000;
 
 const ROOM_IDS = ROOMS.map(r => r.id);
+const OBJECT_IDS = new Set(OBJECTS.map(o => o.id));
 const QUESTION_BY_ID = new Map(ALL_QUESTIONS.map(q => [q.id, q]));
 const membersOf = room => CATALOG.filter(p => p.room === room).map(p => p.id);
 
@@ -45,7 +50,9 @@ export const MAX_POINTS =
   (ROOM_IDS.length + 1) * POINTS.quiz +
   ALL_QUESTIONS.length * POINTS.firstTry +
   ROOM_IDS.length * (POINTS.mission + POINTS.explore) +
-  POINTS.tour;
+  POINTS.tour +
+  OBJECTS.length * POINTS.object +
+  INVESTIGATIONS.length * POINTS.investigation;
 
 /** Níveis progressivos (≈ 0%, 10%, 30%, 56% e 83% do máximo). */
 export const LEVELS = Object.freeze([
@@ -71,9 +78,11 @@ const iso = d => (d instanceof Date ? d : new Date(d)).toISOString();
 /** Completa estruturas ausentes e descarta entradas inválidas. */
 export function normalizeScore(input) {
   const s = obj(input);
-  const met = {}, rooms = {}, answered = {}, quizzes = {}, awards = {};
+  const met = {}, rooms = {}, answered = {}, quizzes = {}, awards = {}, guides = {}, objects = {};
   for (const [id, at] of Object.entries(obj(s.met))) if (CATALOG.some(p => p.id === id)) met[id] = String(at);
   for (const [r, at] of Object.entries(obj(s.rooms))) if (ROOM_IDS.includes(Number(r))) rooms[r] = String(at);
+  for (const [r, at] of Object.entries(obj(s.guides))) if (ROOM_IDS.includes(Number(r))) guides[r] = String(at);
+  for (const [id, at] of Object.entries(obj(s.objects))) if (OBJECT_IDS.has(id)) objects[id] = String(at);
   for (const [id, a] of Object.entries(obj(s.answered))) if (QUESTION_BY_ID.has(id)) answered[id] = {firstCorrect: !!obj(a).firstCorrect, at: String(obj(a).at || '')};
   for (const [k, q] of Object.entries(obj(s.quizzes))) if (/^(sala-[1-6]|geral)$/.test(k)) {
     const v = obj(q);
@@ -83,7 +92,7 @@ export function normalizeScore(input) {
     const v = obj(a);
     if (Number.isSafeInteger(v.points) && v.points > 0) awards[id] = {points: v.points, room: Number.isInteger(v.room) ? v.room : null, kind: String(v.kind || ''), at: String(v.at || '')};
   }
-  return {version: SCORE_VERSION, met, rooms, answered, quizzes, awards, lastQuizAt: s.lastQuizAt ? String(s.lastQuizAt) : null};
+  return {version: SCORE_VERSION, met, rooms, answered, quizzes, awards, guides, objects, lastQuizAt: s.lastQuizAt ? String(s.lastQuizAt) : null};
 }
 
 function grant(state, gained, id, kind, room, points, at) {
@@ -104,6 +113,8 @@ function derive(state, gained, at) {
   // (passar pelas salas sem aprender nada não basta).
   const tour = ROOM_IDS.every(r => state.rooms[r] && membersOf(r).some(id => state.met[id]));
   if (tour) grant(state, gained, 'tour:seis-salas', 'tour', null, POINTS.tour, at);
+  // Missões de investigação: todas as etapas cumpridas.
+  for (const m of INVESTIGATIONS) if (m.steps.every(st => stepDone(state, st))) grant(state, gained, 'investigation:' + m.id, 'investigation', m.room, POINTS.investigation, at);
 }
 
 /** Valida as respostas de um quiz contra o banco de questões. */
@@ -132,7 +143,8 @@ function checkQuiz(action) {
 
 /**
  * Aplica uma ação e devolve {ok, reason?, state, gained}. Nunca altera `input`.
- * Ações: {type:'meet', id} · {type:'room', room} · {type:'quiz', scope, room, answers:[{id, option}]}
+ * Ações: {type:'meet', id} · {type:'room', room} · {type:'guide', room} · {type:'object', id} ·
+ * {type:'quiz', scope, room, answers:[{id, option}]}
  */
 export function applyAction(input, action, now = new Date()) {
   const state = normalizeScore(input);
@@ -147,6 +159,16 @@ export function applyAction(input, action, now = new Date()) {
     const r = Number(action.room);
     if (!ROOM_IDS.includes(r)) return {ok: false, reason: 'invalid', state, gained};
     if (!state.rooms[r]) state.rooms[r] = at;
+  } else if (type === 'guide') {
+    // Conversar com o guia da sala: registra o encontro (etapa de missão), sem pontos próprios.
+    const r = Number(action.room);
+    if (!ROOM_IDS.includes(r)) return {ok: false, reason: 'invalid', state, gained};
+    if (!state.guides[r]) state.guides[r] = at;
+  } else if (type === 'object') {
+    const o = OBJECTS.find(x => x.id === String(action.id || ''));
+    if (!o) return {ok: false, reason: 'invalid', state, gained};
+    if (!state.objects[o.id]) state.objects[o.id] = at;
+    grant(state, gained, 'object:' + o.id, 'object', o.room, POINTS.object, at);
   } else if (type === 'quiz') {
     const quiz = checkQuiz(action);
     if (quiz.error) return {ok: false, reason: quiz.error, state, gained};
@@ -223,7 +245,10 @@ export const ACHIEVEMENTS = Object.freeze([
   {id: 'primeira-missao', icon: '🎖️', title: 'Primeira missão', description: 'Conclua uma missão histórica.', test: s => Object.keys(s.awards).some(k => k.startsWith('mission:'))},
   {id: 'todas-missoes', icon: '🏅', title: 'Missões da República', description: 'Conclua as seis missões históricas.', test: s => ROOM_IDS.every(r => s.awards['mission:sala-' + r])},
   {id: 'percurso-completo', icon: '🧭', title: 'Percurso completo', description: 'Visite as seis salas conhecendo presidentes em cada uma.', test: s => !!s.awards['tour:seis-salas']},
-  {id: 'revisao-geral', icon: '⭐', title: 'Revisão de mestre', description: 'Alcance 80% na revisão geral.', test: s => (s.quizzes.geral?.best || 0) >= MASTERY}
+  {id: 'revisao-geral', icon: '⭐', title: 'Revisão de mestre', description: 'Alcance 80% na revisão geral.', test: s => (s.quizzes.geral?.best || 0) >= MASTERY},
+  {id: 'olhar-atento', icon: '🔍', title: 'Olhar atento', description: 'Examine os 12 objetos históricos das salas.', test: s => OBJECTS.every(o => s.objects[o.id])},
+  {id: 'conversas', icon: '💬', title: 'Seis conversas', description: 'Converse com os guias das seis salas.', test: s => ROOM_IDS.every(r => s.guides[r])},
+  {id: 'investigador', icon: '🗂️', title: 'Investigador da República', description: 'Conclua as seis missões de investigação.', test: s => INVESTIGATIONS.every(m => s.awards['investigation:' + m.id])}
 ]);
 
 export function achievementsFor(score) {
@@ -236,6 +261,7 @@ export function summarize(score, now = new Date()) {
   const s = normalizeScore(score);
   const total = pointsOf(s, {now}).points;
   const missions = MISSIONS.map(m => ({...m, done: !!s.awards[m.id]}));
+  const investigations = investigationProgress(s);
   const diary = Object.entries(s.met).map(([id, at]) => ({id, at})).sort((a, b) => a.at.localeCompare(b.at));
   const history = Object.entries(s.awards).map(([id, a]) => ({id, ...a})).sort((a, b) => b.at.localeCompare(a.at));
   return {
@@ -245,6 +271,9 @@ export function summarize(score, now = new Date()) {
     level: levelFor(total),
     achievements: achievementsFor(s),
     missions,
+    investigations,
+    guidesMet: Object.keys(s.guides).map(Number).sort(),
+    objectsSeen: Object.entries(s.objects).map(([id, at]) => ({id, at})).sort((a, b) => a.at.localeCompare(b.at)),
     roomsVisited: Object.keys(s.rooms).map(Number).sort(),
     roomsExplored: ROOM_IDS.filter(r => s.awards['explore:sala-' + r]),
     quizzesDone: Object.keys(s.quizzes).length,
@@ -266,6 +295,8 @@ export function awardLabel(id) {
   if (kind === 'explore') return 'Explorou todos os presidentes da ' + ref.replace('sala-', 'Sala ');
   if (kind === 'mission') return 'Concluiu a missão da ' + ref.replace('sala-', 'Sala ');
   if (kind === 'tour') return 'Finalizou a visita às seis salas';
+  if (kind === 'object') return 'Examinou: ' + (OBJECTS.find(o => o.id === ref)?.title || ref);
+  if (kind === 'investigation') return 'Concluiu a investigação: ' + (INVESTIGATIONS.find(m => m.id === ref)?.title || ref);
   return id;
 }
 
