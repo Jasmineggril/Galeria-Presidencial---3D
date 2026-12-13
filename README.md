@@ -419,7 +419,7 @@ node scripts/gen-qrcode.mjs
 
 A leitura é conferida com OpenCV em `tests/qr_decode_test.py`: imagem girada, foto inclinada, ruído, baixo contraste, desfoque, dano no centro e tamanho de 120 px.
 
-> O QR Code leva ao site da Vercel. Enquanto a Vercel não publicar a versão atual (veja a auditoria, B01), quem escanear verá a versão de 29/11.
+> O QR Code leva ao site da Vercel. O endereço público é publicado a partir da branch `main`, sincronizada com o GitHub; a última promoção em produção foi verificada em 13/12/2026 e serve a versão atual do repositório.
 
 ## 🎮 Controles
 
