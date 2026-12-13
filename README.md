@@ -9,7 +9,7 @@ Explore seis salas históricas, conheça os presidentes por meio de bustos tridi
 
 > Projeto acadêmico em desenvolvimento. Os bustos são representações estilizadas e provisórias, sem fidelidade facial garantida.
 
-Versão do pacote: 0.14.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
+Versão do pacote: 0.15.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
 
 ## 🎯 Objetivo
 
@@ -223,6 +223,13 @@ Sem marcações temporais reais, o sistema apresenta o roteiro completo. A anima
 - **Sem backend**: pontuação local e demonstrativa, identificada como tal, sem ranking público.
 - **Com backend**: ranking geral, semanal, mensal e por sala, calculado e validado no servidor. Participação opcional e só pelo apelido.
 - Regras, limites e testes em [docs/ranking-e-contas.md](docs/ranking-e-contas.md).
+
+### Guias históricos das salas
+
+- Um personagem 3D translúcido por sala (tipógrafo, professora normalista, operária têxtil, candango, jornalista de redação, mesária), apresentado como **perfil social da época, não pessoa histórica**.
+- Seis perguntas por guia, com cada trecho rotulado como fato documentado, simplificação pedagógica, dramatização educativa ou ambientação do museu, e com as fontes listadas.
+- Abre pela cena (aproxime-se e interaja) ou pelo botão **Guia desta sala**. Tem narração por voz sintética com legenda e respeita a preferência por movimento reduzido.
+- Fontes, posição na sala, testes e limites em [docs/guias-historicos.md](docs/guias-historicos.md).
 
 A publicação estática do frontend não ativa automaticamente esses serviços.
 
@@ -511,7 +518,7 @@ Executar os testes de integração do backend:
 node --test tests/backend.integration.test.js
 ```
 
-Na última execução, em 12/12/2026, `npm run check` passou os **127 testes**. A cobertura inclui:
+Na última execução, em 12/12/2026, `npm run check` passou os **143 testes**. A cobertura inclui:
 - catálogo, narração, modelos, movimento, câmeras, avatar e backend;
 - quizzes: estrutura das 60 questões, apoio nas fichas, sorteio, embaralhamento e pontuação;
 - interação: teclas, alcance e campos de texto;
@@ -519,7 +526,8 @@ Na última execução, em 12/12/2026, `npm run check` passou os **127 testes**. 
 - moedas e cardápios: coerência entre data, moeda, produto e fonte, e preços marcados como ilustrativos;
 - carteira: compras, saldo, duplicidade e recompensas, também no servidor;
 - rotas livres até bustos, totens, cantinas e portas;
-- ranking e contas: pontuação, duplicidade, empates, períodos, privacidade, sessões, bloqueio, permissões de professor e de administrador, LGPD (ver [docs/ranking-e-contas.md](docs/ranking-e-contas.md)).
+- ranking e contas: pontuação, duplicidade, empates, períodos, privacidade, sessões, bloqueio, permissões de professor e de administrador, LGPD (ver [docs/ranking-e-contas.md](docs/ranking-e-contas.md));
+- guias históricos: base de cada fato no acervo ou em documento oficial, aviso de personagem educativa, presidentes e contagens iguais ao acervo, posição livre e rotas preservadas (ver [docs/guias-historicos.md](docs/guias-historicos.md)).
 
 A quantidade de testes deve ser consultada na saída da execução atual.
 
