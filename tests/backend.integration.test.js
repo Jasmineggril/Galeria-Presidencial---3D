@@ -191,6 +191,49 @@ test('concurrent signups same email no duplicate', async () => {
   assert.ok(statuses.includes(409));
 });
 
+test('cadastro recusa e-mail inválido e campos longos demais', async () => {
+  for (const email of ['abc', 'sem-arroba.org', 'a@b', 'com espaço@x.org']) {
+    const r = await request('POST', '/auth/signup', { name: 'Teste', email, password: 'password123' });
+    assert.equal(r.status, 400, email);
+  }
+  const longName = await request('POST', '/auth/signup', { name: 'n'.repeat(81), email: 'longo@test.org', password: 'password123' });
+  assert.equal(longName.status, 400);
+});
+
+test('JSON inválido responde 400 e envio grande demais responde 413', async () => {
+  const bad = await fetch(baseUrl + '/auth/recover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{ quebrado' });
+  assert.equal(bad.status, 400);
+  const big = await fetch(baseUrl + '/auth/recover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'x'.repeat(1.2e6) }) });
+  assert.equal(big.status, 413);
+  const health = await request('GET', '/health');
+  assert.equal(health.status, 200);
+});
+
+test('arquivo de dados guarda só o hash dos tokens de sessão', async () => {
+  const db = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+  assert.ok(db.sessions.length > 0);
+  for (const s of db.sessions) {
+    assert.equal(s.token, undefined);
+    assert.match(s.tokenHash, /^[0-9a-f]{64}$/);
+  }
+});
+
+test('sessão expirada é recusada e sessão válida é aceita pelo hash do token', async () => {
+  const crypto = await import('node:crypto');
+  const db = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+  const userId = db.users[0].id;
+  const hash = t => crypto.createHash('sha256').update(t).digest('hex');
+  // Tokens reais são hexadecimais; o servidor recusa outros caracteres no cabeçalho.
+  const valid = 'a1'.repeat(32), expired = 'b2'.repeat(32);
+  db.sessions.push({ tokenHash: hash(valid), userId, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3600e3).toISOString() });
+  db.sessions.push({ tokenHash: hash(expired), userId, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() - 1000).toISOString() });
+  fs.writeFileSync(dataFile, JSON.stringify(db, null, 2));
+  assert.equal((await request('GET', '/me', null, { Authorization: 'Bearer ' + valid })).status, 200);
+  assert.equal((await request('GET', '/me', null, { Authorization: 'Bearer ' + expired })).status, 401);
+  assert.equal((await request('GET', '/wallet', null, { Authorization: 'Bearer ' + expired })).status, 401);
+  assert.equal((await request('PUT', '/progress', { visited: [] }, { Authorization: 'Bearer ' + expired })).status, 401);
+});
+
 test('corrupted db preserved', async () => {
   // write corrupt data
   fs.writeFileSync(dataFile, '{ broken json');

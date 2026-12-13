@@ -131,13 +131,33 @@ function sendJson(req, res, status, body) {
   if (status !== 204) res.end(JSON.stringify(body)); else res.end();
 }
 
+function httpError(status, message) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
+const MAX_BODY_BYTES = 1e6;
+
 function parseBody(req) {
   return new Promise((resolve, reject) => {
     let raw = '';
-    req.on('data', c => { raw += c; if (raw.length > 1e6) req.destroy(); });
+    let tooLarge = false;
+    req.on('data', c => {
+      if (tooLarge) return;
+      raw += c;
+      if (raw.length > MAX_BODY_BYTES) {
+        tooLarge = true;
+        raw = '';
+        // Para de ler o envio, mas mantém a conexão para responder 413.
+        req.pause();
+        reject(httpError(413, 'Envio grande demais.'));
+      }
+    });
     req.on('end', () => {
+      if (tooLarge) return;
       if (!raw) return resolve({});
-      try { const v = JSON.parse(raw); resolve(v && typeof v === 'object' ? v : {}); } catch (e) { reject(Object.assign(new Error('bad json'), { code: 'BAD_JSON' })); }
+      try { const v = JSON.parse(raw); resolve(v && typeof v === 'object' ? v : {}); } catch (e) { reject(httpError(400, 'JSON inválido.')); }
     });
     req.on('error', reject);
   });
@@ -200,6 +220,8 @@ function rateLimitMap() { return (rateLimitMap._m ||= new Map()); }
 function checkRateLimit(key, max = 10, windowMs = 60000) {
   const map = rateLimitMap();
   const now = Date.now();
+  // Limpa janelas vencidas de vez em quando, para o mapa não crescer sem limite.
+  if (map.size > 1000) for (const [k, e] of map) if (now > e.reset) map.delete(k);
   const entry = map.get(key) || { count: 0, reset: now + windowMs };
   if (now > entry.reset) { entry.count = 0; entry.reset = now + windowMs; }
   entry.count++;
@@ -312,7 +334,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathName === '/auth/signup' && req.method === 'POST') {
-      if (!checkRateLimit('signup:' + ip, RATE_SIGNUP, 60000)) { deny(429, 'Muitas tentativas. Tente novamente mais tarde.'); return; }
+      // Valida antes de contar a tentativa: pedido malformado é barato (não chega
+      // ao scrypt nem grava nada) e não deve gastar o limite de quem digitou errado.
       const body = await parseBody(req);
       const name = String(body.name || '').trim();
       const email = String(body.email || '').trim().toLowerCase();
@@ -322,6 +345,7 @@ const server = http.createServer(async (req, res) => {
       const problem = validateName(name) || validateNickname(nickname) || validateEmail(email) || validatePassword(password)
         || (body.acceptTerms === true ? null : 'É preciso aceitar os termos de uso e a política de privacidade.');
       if (problem) { deny(400, problem); return; }
+      if (!checkRateLimit('signup:' + ip, RATE_SIGNUP, 60000)) { deny(429, 'Muitas tentativas. Tente novamente mais tarde.'); return; }
       await withWriteLock(async () => {
         const fresh = readData();
         if (fresh.users.some(u => u.email === email)) { deny(409, 'Este e-mail já está cadastrado. Faça login ou recupere o acesso.'); return; }
@@ -827,7 +851,12 @@ const server = http.createServer(async (req, res) => {
 
     deny(404, 'Rota não encontrada.');
   } catch (e) {
-    if (e?.code === 'BAD_JSON') { sendJson(req, res, 400, { ok: false, message: 'Requisição inválida.' }); return; }
+    if (e && (e.status === 400 || e.status === 413)) {
+      // Erro do envio (JSON inválido ou grande demais): responde e encerra a conexão.
+      res.setHeader('Connection', 'close');
+      sendJson(req, res, e.status, { ok: false, message: e.message });
+      return;
+    }
     console.error('Erro interno:', e?.message || e);
     sendJson(req, res, 500, { ok: false, message: 'Erro interno do servidor.' });
   }

@@ -50,7 +50,7 @@ O museu permite conhecer o acervo pela circulação nas salas ou pelo acesso dir
 | Web Speech API | Narração alternativa pela voz do navegador |
 | Gamepad API | Controles de videogame |
 | ElevenLabs | Produção das gravações de narração (fora do site) |
-| GLB/glTF | Modelos tridimensionais da versão anterior dos bustos |
+| GLB/glTF | Modelos tridimensionais da versão anterior dos bustos (guardados em `modelos-legados/`, fora do site publicado) |
 | LocalStorage | Preferências, progresso, quizzes e carteira do convidado |
 | Node.js | Backend opcional e testes automatizados (`node:test`) |
 | Python | Servidor HTTP simples para desenvolvimento |
@@ -393,6 +393,24 @@ A promoção deve ser executada apenas pelo responsável pelo ambiente.
 - Não habilitar a recuperação como disponível sem configurar e validar o fluxo completo.
 - Nunca publicar arquivos de dados, senhas ou chaves.
 
+## 📲 Compartilhar o museu
+
+A página inicial tem a seção **Compartilhar museu**, com um atalho no topo:
+- QR Code para `https://galeriapresidencial3d.vercel.app/`, com a legenda "Escaneie e explore a Galeria Presidencial 3D";
+- botão **Compartilhar museu**, que usa o compartilhamento do aparelho e, sem ele, copia o endereço;
+- botão **Copiar endereço**;
+- download do QR Code em PNG (984 × 984 px) e em SVG.
+
+O QR Code é um arquivo estático em `dist/assets/qr/`. Ele é gerado por um codificador próprio, sem dependências e sem serviço externo:
+
+```bash
+node scripts/gen-qrcode.mjs
+```
+
+A leitura é conferida com OpenCV em `tests/qr_decode_test.py`: imagem girada, foto inclinada, ruído, baixo contraste, desfoque, dano no centro e tamanho de 120 px.
+
+> O QR Code leva ao site da Vercel. Enquanto a Vercel não publicar a versão atual (veja a auditoria, B01), quem escanear verá a versão de 29/11.
+
 ## 🎮 Controles
 
 ### Computador
@@ -443,10 +461,11 @@ O suporte depende do navegador e do dispositivo.
 - **Computador**: lista de salas à esquerda e galeria ao lado.
 - **Tablet e celular**: as salas viram uma faixa horizontal, e o menu do topo ganha rolagem própria, sem rolagem lateral da página.
 - **Celular deitado**: a galeria ocupa a altura da tela e os controles ficam compactos.
-- **Janelas**: nenhuma passa da largura da tela, mesmo em celulares de 320 px. Fichas, personagem, conta, quiz e cantina rolam por dentro, com as ações principais fixas no rodapé no celular.
-- **Toque**: os botões têm pelo menos 44 × 44 px, e as áreas seguras de telas com recorte são respeitadas.
+- **Janelas**: ficam sempre dentro da tela, de 320 px até monitores ultrawide, e rolam por dentro. No computador e no tablet, aparecem centralizadas na tela, e não no canvas 3D. No celular em pé, abrem como painel inferior. Todas começam por um cabeçalho fixo com o nome da janela e o × ("Fechar janela", 44 × 44 px), que continua visível durante a rolagem. O fundo da página não rola com uma janela aberta. Só uma janela fica aberta por vez, Esc fecha, e o foco volta ao botão que a abriu (ou à cena, quando a janela foi aberta por um objeto 3D). Detalhes em [`docs/melhorias-interface-2026-12.md`](docs/melhorias-interface-2026-12.md).
+- **HUD**: na barra da cena ficam os modos de câmera, a ajuda (?) e, em telas de até 1100 px, o menu "Mais opções" (⋯) com qualidade gráfica, volta à entrada, tela cheia e RV. No celular, o joystick fica embaixo à esquerda e as ações embaixo à direita. O painel de ajuda tem × no topo, fecha com Esc e não cobre o joystick nem a legenda da sala.
+- **Toque**: os botões têm pelo menos 44 × 44 px, inclusive em telas de 320 px, e as áreas seguras de telas com recorte são respeitadas.
 - **Cena**: câmera e renderização se ajustam ao redimensionar, girar o aparelho ou abrir o teclado virtual.
-- **TV e telas grandes**: interface maior e foco mais visível.
+- **TV e telas grandes**: interface maior e foco mais visível. O aumento depende da largura e da altura, então um ultrawide de 2560 × 1080 não recebe a escala de 4K.
 
 ## ♿ Acessibilidade
 
@@ -486,15 +505,16 @@ Esses recursos não equivalem a uma certificação de conformidade. A acessibili
 | `dist/avatar.js` | Opções e persistência da aparência |
 | `dist/avatar-model.js` | Montagem do personagem 3D |
 | `dist/bust-sculpt.js` | Bustos procedurais atuais |
-| `dist/bustos-referencias/` | Conceitos visuais 2D |
-| `dist/assets/` | Retratos, modelos, prévias, áudios e créditos |
+| `dist/bustos-referencias/` | Conceitos visuais 2D (pranchas em WebP) |
+| `dist/assets/` | Retratos, prévias, áudios e créditos |
 | `dist/account.js` | Integração de contas |
 | `dist/progress.js` | Progresso da visita, separado por convidado ou conta |
 | `dist/admin.html` | Interface administrativa |
 | `server/server.js` | API opcional |
 | `tests/` | Testes automatizados |
 | `scripts/` | Utilitários de desenvolvimento |
-| `docs/` | Documentação complementar e capturas de tela |
+| `docs/` | Documentação complementar, roteiros de narração, dados públicos e capturas de tela |
+| `modelos-legados/` | Modelos GLB da versão anterior dos bustos, não publicados; usados só pelos testes |
 
 `dist/content.js` e `dist/app.js` são a primeira versão, com cinco peças, mantida como referência e não usada pelo `index.html`.
 
@@ -518,10 +538,14 @@ Executar os testes de integração do backend:
 node --test tests/backend.integration.test.js
 ```
 
-Na última execução, em 12/12/2026, `npm run check` passou os **143 testes**. A cobertura inclui:
+Na última execução, em 12/12/2026, `npm run check` passou os **176 testes**, e `python -m unittest tests/eleven_alignment_test.py tests/qr_decode_test.py` passou os 5 testes em Python. A cobertura inclui:
 - catálogo, narração, modelos, movimento, câmeras, avatar e backend;
 - quizzes: estrutura das 60 questões, apoio nas fichas, sorteio, embaralhamento e pontuação;
-- interação: teclas, alcance e campos de texto;
+- interação: teclas, alcance, campos de texto e trava contra acionamento duplo;
+- janelas: posição, tamanho em telas grandes, cabeçalho com botão de fechar, rodapé fixo e avisos acima das janelas;
+- HUD: painel de ajuda, menu "Mais opções", alvos de toque e retorno do foco;
+- QR Code: padrões fixos, SVG e PNG iguais ao codificador e leitura com OpenCV;
+- camadas da interface: um modal por vez, um painel por área, ordem do Esc, bloqueio da cena e avisos;
 - progresso e isolamento entre contas;
 - moedas e cardápios: coerência entre data, moeda, produto e fonte, e preços marcados como ilustrativos;
 - carteira: compras, saldo, duplicidade e recompensas, também no servidor;
@@ -550,7 +574,7 @@ Consulte:
 - `dist/assets/credits.json`.
 - `dist/assets/source-audit.json`.
 - `dist/public-data.js`.
-- `dist/DADOS_PUBLICOS.md`.
+- `docs/DADOS_PUBLICOS.md`.
 - Fontes individuais do catálogo.
 - Fontes das cantinas e moedas em `dist/history-data.js`.
 

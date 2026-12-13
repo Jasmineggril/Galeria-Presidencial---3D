@@ -6,7 +6,7 @@
  */
 import {roomLayout, moveVisitor, findPath, nearestInteractable, safePosition, zoneAt, isWalkable, QUIZ_RADIUS, LEVEL_DROP, STAIR_CEILING, DOOR_HEIGHT, STAIR_STEPS, STAIR_RUN, PEDESTAL_RADIUS} from './world.js';
 import {cameraPose, moveDirection, headingFor, turnToward, clampZoom, clampPitch, nextMode, CAMERA_MODES, DEFAULT_ZOOM, DEFAULT_PITCH, FOV} from './camera-rig.js';
-import {InputState, isTypingTarget, stepVelocity, interactionKeyAction, WALK_SPEED, TURN_SPEED} from './input.js';
+import {InputState, isTypingTarget, stepVelocity, interactionKeyAction, createInteractionLock, WALK_SPEED, TURN_SPEED} from './input.js';
 import {buildAvatar} from './avatar-model.js';
 import {createSculptedBust, prepareBusts, retainBusts, REVIEWED_BUSTS} from './bust-sculpt.js';
 import {registerBustReferenceComponent} from './bustos-referencias/bustos.js';
@@ -38,7 +38,7 @@ const state = {
   pos: {x: 0, y: 0, z: 4}, visY: 0, vel: {x: 0, z: 0}, heading: 0, yaw: 0,
   pitch: {...DEFAULT_PITCH}, zoom: {...DEFAULT_ZOOM}, mode: 'third',
   open: new Set(), path: null, seated: null, enabled: false, near: null, nearKey: '', zone: 'hall',
-  cam: null, doorLeaves: new Map(), stationRings: [], quizRing: null, canteenRing: null, guideRing: null, guideModel: null, heldIcon: null, heldMesh: null, lastInteract: 0, lights: [], lastProbe: 0, lastLight: 0, selectedBust: null, prepared: false
+  cam: null, doorLeaves: new Map(), stationRings: [], quizRing: null, canteenRing: null, guideRing: null, guideModel: null, heldIcon: null, heldMesh: null, benchSeats: [], doorHits: new Map(), lights: [], lastProbe: 0, lastLight: 0, selectedBust: null, prepared: false
 };
 const $ = id => document.getElementById(id);
 const deg = d => d * Math.PI / 180;
@@ -61,7 +61,28 @@ function button(parent, label, pos, width, height, onClick, {dark = false} = {})
   const e = plane(parent, {position: pos, width, height, src: tex, class: 'gp-interactive'}); e.addEventListener('click', evt => { evt.stopPropagation(); onClick(); }); return e;
 }
 let dragged = false, swallowKeyUp = null;
-function onSelect(el, fn) { el.addEventListener('click', evt => { if (dragged) return; evt.stopPropagation?.(); fn(evt); }); }
+// Porta de entrada das superfícies da interface (ui-layers.js).
+let inputGate = () => false;
+/** O museu informa aqui quando uma janela ou painel deve segurar movimento e teclas da cena. */
+export function setInputGate(fn) { inputGate = typeof fn === 'function' ? fn : () => false; }
+// Clique, toque e tecla E dividem a mesma trava: um acionamento por vez (300 ms).
+const claimInteraction = createInteractionLock(300);
+function onSelect(el, fn) { el.addEventListener('click', evt => { if (dragged) return; evt.stopPropagation?.(); if (!claimInteraction()) return; fn(evt); }); }
+/** Destaque do objeto que pode ser usado agora: anel nos bustos, totem e cantina; brilho em bancos e portas. */
+function setHighlight(near, on) {
+  if (!near) return;
+  if (near.type === 'station') state.stationRings[near.index]?.setAttribute('visible', on);
+  else if (near.type === 'quiz') state.quizRing?.setAttribute('visible', on);
+  else if (near.type === 'canteen') state.canteenRing?.setAttribute('visible', on);
+  else if (near.type === 'guide') state.guideRing?.setAttribute('visible', on);
+  else if (near.type === 'bench') state.benchSeats[near.index]?.setAttribute('material', 'emissive', on ? '#6b5226' : '#000000');
+  else if (near.id) state.doorHits.get(near.id)?.setAttribute('material', 'opacity', on ? 0.14 : 0);
+}
+function isNear(type, key) { const n = state.near; return !!n && n.type === type && (n.index ?? n.id) === key; }
+function hoverHighlight(el, near) {
+  el.addEventListener('mouseenter', () => { document.body.style.cursor = 'pointer'; setHighlight(near, true); });
+  el.addEventListener('mouseleave', () => { document.body.style.cursor = ''; if (!isNear(near.type, near.index ?? near.id)) setHighlight(near, false); });
+}
 
 /* ------------------------------------------------------------------ texturas */
 function floorTexture(style) {
@@ -194,7 +215,7 @@ function buildRoom() {
   // Estações: busto como peça principal, pedestal, placa e luz.
   members.forEach((p, i) => addStation(p, i, style, glow, signs));
   // Bancos fora do corredor de circulação.
-  for (const b of L.benches) { const seatEl = box(exhibition, [b.x, 0.45, b.z], [b.width, 0.1, b.depth], '#6e5338', {rough: 0.6, attrs: {class: 'gp-interactive'}}); onSelect(seatEl, () => clickBench(b)); for (const off of [-0.8, 0.8]) box(exhibition, [b.x, 0.2, b.z + off], [b.width - 0.1, 0.4, 0.12], '#2f3d36'); }
+  for (const b of L.benches) { const seatEl = box(exhibition, [b.x, 0.45, b.z], [b.width, 0.1, b.depth], '#6e5338', {rough: 0.6, attrs: {class: 'gp-interactive'}}); onSelect(seatEl, () => clickBench(b)); state.benchSeats[b.index] = seatEl; hoverHighlight(seatEl, {type: 'bench', index: b.index}); for (const off of [-0.8, 0.8]) box(exhibition, [b.x, 0.2, b.z + off], [b.width - 0.1, 0.4, 0.12], '#2f3d36'); }
   // Totem do quiz da sala.
   buildQuizStation(L.quiz, style, glow);
   // Cantina da época.
@@ -302,6 +323,16 @@ function buildCanteen(c, style) {
     el.addEventListener('mouseleave', () => { document.body.style.cursor = ''; if (state.near?.type !== 'canteen') ring.setAttribute('visible', false); });
   }
 }
+function clickCanteen(c) {
+  if (!state.enabled) return;
+  const dx = Math.max(0, Math.abs(state.pos.x - c.x) - c.width / 2), dz = Math.max(0, Math.abs(state.pos.z - c.z) - c.depth / 2);
+  if (Math.hypot(dx, dz) < 2.4 && Math.abs(state.pos.y) < 0.5) { openCanteen(); return; }
+  if (state.mode === 'iso') { walkTo({x: c.x + c.width / 2 + 0.7, z: c.z}, openCanteen); return; }
+  callbacks.notice?.('Aproxime-se do balcão para ver o cardápio da época.');
+}
+function openCanteen() { state.path = null; state.vel = {x: 0, z: 0}; callbacks.canteen?.(); }
+
+/* ------------------------------------------------------------------ guia histórico */
 /** Guia histórico: figura translúcida com placa de identificação acima da cabeça. */
 function buildGuide(gd, style) {
   const info = guideByRoom(layout.roomId); if (!gd || !info) return;
@@ -312,13 +343,8 @@ function buildGuide(gd, style) {
     {text: 'Personagem educativa · E / toque para conversar', size: 30, color: '#d7c493'}
   ], {w: 1000, h: 190, pad: 28, bg: INK, border: style.accent, align: 'center'});
   const label = plane(g, {position: '0 2.12 0', rotation: '0 180 0', width: 1.0, height: 0.19, src: tag, material: 'shader: flat; side: double; transparent: true; opacity: .92', class: 'gp-interactive'});
-  const ring = entity('a-ring', {position: '0 .02 0', rotation: '-90 0 0', 'radius-inner': 0.62, 'radius-outer': 0.7, material: `shader: flat; color: ${style.accent}; side: double`, visible: false}, g);
-  state.guideRing = ring;
-  for (const el of [figure, label]) {
-    onSelect(el, () => clickGuide(gd));
-    el.addEventListener('mouseenter', () => { document.body.style.cursor = 'pointer'; ring.setAttribute('visible', true); });
-    el.addEventListener('mouseleave', () => { document.body.style.cursor = ''; if (state.near?.type !== 'guide') ring.setAttribute('visible', false); });
-  }
+  state.guideRing = entity('a-ring', {position: '0 .02 0', rotation: '-90 0 0', 'radius-inner': 0.62, 'radius-outer': 0.7, material: `shader: flat; color: ${style.accent}; side: double`, visible: false}, g);
+  for (const el of [figure, label]) { onSelect(el, () => clickGuide(gd)); hoverHighlight(el, {type: 'guide'}); }
 }
 function clickGuide(gd) {
   if (!state.enabled) return;
@@ -330,15 +356,6 @@ function clickGuide(gd) {
 function openGuide() { state.path = null; state.vel = {x: 0, z: 0}; callbacks.guide?.(); }
 /** Gesto do guia ao responder (sem efeito com movimento reduzido). */
 export function guideGesture() { state.guideModel?.gesture(); }
-
-function clickCanteen(c) {
-  if (!state.enabled) return;
-  const dx = Math.max(0, Math.abs(state.pos.x - c.x) - c.width / 2), dz = Math.max(0, Math.abs(state.pos.z - c.z) - c.depth / 2);
-  if (Math.hypot(dx, dz) < 2.4 && Math.abs(state.pos.y) < 0.5) { openCanteen(); return; }
-  if (state.mode === 'iso') { walkTo({x: c.x + c.width / 2 + 0.7, z: c.z}, openCanteen); return; }
-  callbacks.notice?.('Aproxime-se do balcão para ver o cardápio da época.');
-}
-function openCanteen() { state.path = null; state.vel = {x: 0, z: 0}; callbacks.canteen?.(); }
 
 /** Placas das passagens: destino (número, numeral, nome, período), setas de ida e
  * volta, texto da transição histórica e luz guiando o percurso. O elevador tem a
@@ -393,8 +410,8 @@ function buildDoor(d, style, signs) {
   }[d.kind];
   const sign = textTexture([{text: labels[0], size: 46, bold: true, color: '#f3eee0', gap: 8}, {text: labels[1], size: 28, color: '#d7c493'}], {w: 900, h: 200, pad: 30, bg: INK, align: 'center'});
   plane(signs.parentNode === exhibition ? g : g, {position: `0 ${DOOR_HEIGHT + 0.42} .14`, width: Math.max(1.6, w), height: 0.36, src: sign, material: 'shader: flat; side: front'});
-  const hit = plane(g, {position: `0 ${DOOR_HEIGHT / 2} .2`, width: w, height: DOOR_HEIGHT, material: 'shader: flat; transparent: true; opacity: 0; depthWrite: false', class: 'gp-interactive'});
-  onSelect(hit, () => clickDoor(d));
+  const hit = plane(g, {position: `0 ${DOOR_HEIGHT / 2} .2`, width: w, height: DOOR_HEIGHT, material: 'shader: flat; color: #e8c77a; transparent: true; opacity: 0; depthWrite: false', class: 'gp-interactive'});
+  onSelect(hit, () => clickDoor(d)); state.doorHits.set(d.id, hit); hoverHighlight(hit, {type: 'door', id: d.id});
   if (d.kind.startsWith('elevator')) {
     for (const s of [-1, 1]) box(g, [s * w / 4, DOOR_HEIGHT / 2, 0.03], [w / 2 - 0.02, DOOR_HEIGHT, 0.05], '#b9bcb6', {metal: 0.7, rough: 0.3});
     box(g, [w / 2 + 0.35, 1.1, 0.05], [0.16, 0.3, 0.04], '#2f3a35');
@@ -517,15 +534,9 @@ function tickVisitor(t, dt) {
     const near = state.seated ? {type: 'seated', index: state.seated.index} : nearestInteractable(layout, state.pos, state.mode === 'first' ? state.yaw : state.heading);
     const key = near ? near.type + ':' + (near.index ?? near.id) : '';
     if (key !== state.nearKey) {
-      if (state.near?.type === 'station') state.stationRings[state.near.index]?.setAttribute('visible', false);
-      if (state.near?.type === 'quiz') state.quizRing?.setAttribute('visible', false);
-      if (state.near?.type === 'canteen') state.canteenRing?.setAttribute('visible', false);
-      if (state.near?.type === 'guide') state.guideRing?.setAttribute('visible', false);
+      setHighlight(state.near, false);
       state.near = near; state.nearKey = key;
-      if (near?.type === 'station') state.stationRings[near.index]?.setAttribute('visible', true);
-      if (near?.type === 'quiz') state.quizRing?.setAttribute('visible', true);
-      if (near?.type === 'canteen') state.canteenRing?.setAttribute('visible', true);
-      if (near?.type === 'guide') state.guideRing?.setAttribute('visible', true);
+      setHighlight(near, true);
       callbacks.prompt?.(near ? promptFor(near) : null);
     }
     const zone = zoneAt(layout, state.pos);
@@ -553,8 +564,8 @@ function promptFor(near) {
   if (state.seated) return {text: 'Sentado no banco · ande para levantar', action: 'Levantar'};
   if (near.type === 'bench') return {text: 'Banco', action: 'Sentar'};
   if (near.type === 'station') { const p = members[near.index]; return {text: p.name + ' · ' + p.years, action: 'Conhecer presidente'}; }
-  if (near.type === 'guide') { const g = guideByRoom(layout.roomId); return {text: (g ? g.short : 'Guia') + ' · guia histórico da sala (personagem educativa)', action: 'Conversar com o guia'}; }
   if (near.type === 'quiz') return {text: 'Quiz desta sala · ' + (roomInfo?.name || '') + ' · ' + (roomInfo?.years || ''), action: 'Iniciar quiz'};
+  if (near.type === 'guide') { const g = guideByRoom(layout.roomId); return {text: (g ? g.short : 'Guia') + ' · guia histórico da sala (personagem educativa)', action: 'Conversar com o guia'}; }
   if (near.type === 'canteen') { const p = periodByRoom(layout.roomId), c = currencyById(p?.currency); return {text: 'Cantina da época · ' + (p?.refLabel || '') + ' · ' + (c ? c.name + ' (' + c.symbol + ')' : ''), action: 'Ver cardápio da época'}; }
   const door = layout.doors.find(d => d.id === near.id);
   const open = state.open.has(door.id);
@@ -619,17 +630,15 @@ function walkTo(point, onArrive) {
 export function interact() {
   if (!state.enabled) return false;
   // Uma interação por vez: tecla e clique quase simultâneos não acionam duas vezes.
-  const now = performance.now();
-  if (now - state.lastInteract < 300) return false;
-  state.lastInteract = now;
+  if (!claimInteraction()) return false;
   if (state.seated) { standUp(); return true; }
   const near = state.near;
   if (near?.type === 'bench') return sitOn(layout.benches[near.index]);
-  if (!near) { callbacks.notice?.('Aproxime-se de um busto, do guia da sala, de uma porta, do totem do quiz ou da cantina para interagir.'); return false; }
+  if (!near) { callbacks.notice?.('Aproxime-se de um busto, de uma porta, do totem do quiz, da cantina ou do guia da sala para interagir.'); return false; }
   if (near.type === 'station') { const p = members[near.index]; state.selectedBust = p.id; callbacks.detail(p.id); return true; }
   if (near.type === 'quiz') { openQuiz(); return true; }
-  if (near.type === 'guide') { openGuide(); return true; }
   if (near.type === 'canteen') { openCanteen(); return true; }
+  if (near.type === 'guide') { openGuide(); return true; }
   activateDoor(layout.doors.find(d => d.id === near.id)); return true;
 }
 
@@ -650,7 +659,7 @@ function bindControls() {
   const end = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = 0; setTimeout(() => { if (!pointers.size) dragged = false; }, 0); };
   canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end); canvas.addEventListener('lostpointercapture', end);
   canvas.addEventListener('wheel', e => { if (!state.enabled) return; e.preventDefault(); zoomBy(e.deltaY * (state.mode === 'iso' ? 0.01 : 0.004)); }, {passive: false});
-  const blocked = () => !state.enabled || document.querySelector('dialog[open]');
+  const blocked = () => !state.enabled || document.querySelector('dialog[open]') || inputGate();
   window.addEventListener('keydown', e => {
     if (e.code === 'Escape') closeXR();
     if (isTypingTarget(e.target) || blocked()) return;
@@ -744,7 +753,7 @@ function buildExhibition(arrival = 'entry') {
   exhibition = entity('a-entity', {id: 'active-exhibition'}, scene);
   layout = roomLayout({roomId: roomInfo?.id || 1, count: members.length});
   const spawn = layout.spawns[arrival] || layout.spawns.entry;
-  state.open = new Set(spawn.open); state.doorLeaves.clear(); state.stationRings = []; state.prepared = false;
+  state.open = new Set(spawn.open); state.doorLeaves.clear(); state.stationRings = []; state.benchSeats = []; state.doorHits.clear(); state.prepared = false;
   buildRoom();
   placeVisitor(spawn);
 }

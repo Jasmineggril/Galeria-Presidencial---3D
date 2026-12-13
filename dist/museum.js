@@ -18,13 +18,16 @@ import {isGuestMode,loadSession} from './account.js';
 import {createExplorerUI,quizAction} from './explorer-ui.js';
 import {createGuideUI} from './guide-ui.js';
 import {CAMERA_LABELS,nextMode} from './camera-rig.js';
-import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,guideGesture,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState,lookBy,zoomCamera,setHeldItem} from './scene.js';
+import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,guideGesture,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,setJoystick,interact,getVisitorState,lookBy,zoomCamera,setHeldItem,setInputGate} from './scene.js';
+import {createSurfaceManager,createNoticeQueue} from './ui-layers.js';
 import {afterDialogClose} from './input.js';
 import {readGamepad,newlyPressed,menuDirection,nextFocusIndex,shouldRepeat} from './gamepad.js';
 
 const $=id=>document.getElementById(id);const progressState=loadProgress();const visited=new Set(progressState.visited||[]);
 const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 const reducedMotion=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// Camada central das interfaces: um modal por vez, um painel por área, Esc para o topo e bloqueio da cena.
+const ui=createSurfaceManager();
 let recordings={};let detailAvatar=null,bustReferenceRequest=0;let currentAvatar=loadAvatar();let savedAvatar=currentAvatar;
 const recordingsReady=fetch('assets/audio/manifest.json').then(r=>{if(!r.ok)throw Error('Manifest unavailable');return r.json();}).then(d=>{recordings=d.recordings||{};renderCollection();}).catch(()=>{});
 let detailRequest=0,resumeQuizAfterDetail=false;
@@ -47,7 +50,10 @@ bustReferencePanel.append(bustReferenceSummary,bustReferenceHeading,bustReferenc
 document.querySelector('.model-comparison').after(bustReferencePanel);
 bustReferencePanel.addEventListener('toggle',()=>{if(bustReferencePanel.open&&current)renderBustReference(current);});
 const link=(text,href)=>{const a=el('a',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;};
-let toastAt=0;function toast(text){const t=$('toast'),now=Date.now();t.textContent=!t.hidden&&now-toastAt<2000&&t.textContent!==text?t.textContent+'\n'+text:text;toastAt=now;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,6000);}
+// O aviso entra na camada superior (popover) para não ficar escondido atrás de uma janela aberta.
+const notices=createNoticeQueue({show:showToast});
+function toast(text){notices.push(text);}
+function showToast(text){const t=$('toast');t.textContent=text;t.hidden=false;try{if(t.matches(':popover-open'))t.hidePopover();t.showPopover?.();}catch{}clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true;try{t.hidePopover?.();}catch{}},4500);}
 function members(id){return CATALOG.filter(p=>p.room===id).map(p=>({...p,era:room(id).title,image:p.image||'assets/studies/'+p.id+'.webp',milestone:p.years,detail:p.regime+' · '+p.accession}));}
 registerCatalogBusts(CATALOG);
 function progress(){ $('visited-count').textContent=visited.size+' de '+CATALOG.length;document.querySelectorAll('[data-record]').forEach(n=>{n.dataset.visited=String(visited.has(n.dataset.record));}); }
@@ -107,10 +113,12 @@ const openAccount=tab=>explorer.openAccount(tab);
 function reloadVisited(){visited.clear();(loadProgress().visited||[]).forEach(v=>visited.add(v));progress();renderRooms();}
 async function syncAfterLogin(){reloadVisited();explorer?.updateHud();const remote=await loadRemoteProgress();if(remote?.avatar){savedAvatar=saveAvatar(remote.avatar);applyVisitorAvatar(savedAvatar);}if(remote?.visited)remote.visited.forEach(v=>visited.add(v));progress();}
 
-function openDialog(d){if(!document.querySelector('dialog[open]'))d._opener=document.activeElement;document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==d)x.close();});setMovement(false);setJoystick(0,0);if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});d._cleaned=false;if(!d.open)d.showModal();}
+function openDialog(d){if(!document.querySelector('dialog[open]'))d._opener=document.activeElement;ui.open(d.id,{kind:'modal',close:()=>{if(d.open)d.close();}});document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==d)x.close();});setMovement(false);setJoystick(0,0);if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});d._cleaned=false;if(!d.open){d.showModal();d.scrollTop=0;}}
 // A limpeza roda uma única vez por fechamento: pelo evento `close` e também logo após
 // close()/Esc, pois alguns navegadores só disparam `close` quando a página é desenhada.
-for(const d of document.querySelectorAll('dialog')){const nativeClose=d.close.bind(d);const cleanup=()=>{if(d._cleaned||d.open)return;d._cleaned=true;afterClose(d);};d.close=v=>{nativeClose(v);cleanup();};d.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>d.close());d.addEventListener('close',cleanup);d.addEventListener('cancel',()=>setTimeout(cleanup,0));d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}});}
+for(const d of document.querySelectorAll('dialog')){const nativeClose=d.close.bind(d);const cleanup=()=>{if(d._cleaned||d.open)return;d._cleaned=true;afterClose(d);};d.close=v=>{nativeClose(v);cleanup();};d.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>d.close());d.addEventListener('close',cleanup);d.addEventListener('cancel',()=>setTimeout(cleanup,0));
+ // Teclado virtual: o campo focado volta para o meio da janela depois que o teclado abre.
+ d.addEventListener('focusin',e=>{if(e.target.matches('input:not([type=checkbox]):not([type=radio]),textarea,select')&&matchMedia('(pointer:coarse)').matches)setTimeout(()=>e.target.scrollIntoView({block:'center',behavior:'auto'}),320);});d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}});}
 /* Busto 3D dentro da ficha: gira na frente de quem lê, com os botões ou arrastando. */
 let bustViewer=null;
 function turnBust(p,delta){bustViewer?.rotateBy(delta);if(p.room===activeRoom&&ready)rotateBust(p.id,delta);}
@@ -143,7 +151,7 @@ function openBustViewer(p){
  resize();
 }
 function closeBustViewer(){bustViewer?.dispose();bustViewer=null;}
-function afterClose(d){{if(d.id==='detail-dialog'){closeBustViewer();detailAvatar?.destroy();detailAvatar=null;narrator.stop();bustReferenceRequest++;bustReferenceDisplay.replaceChildren();bustReferencePanel.open=false;bustReferenceStatus.textContent='Abra esta área para carregar o conceito visual.';if(resumeQuizAfterDetail&&!document.querySelector('dialog[open]')){resumeQuizAfterDetail=false;quizUI.draw();openDialog($('quiz-dialog'));$('quiz-title').focus({preventScroll:true});d._opener=null;return;}}if(d.id==='avatar-dialog')stopPreview();const next=afterDialogClose({entered,dialogOpen:!!document.querySelector('dialog[open]'),travelling,openerConnected:!!d._opener?.isConnected});if(next.resume)setMovement(true);if(next.focus==='scene')$('scene-container').focus({preventScroll:true});else if(next.focus==='opener'){try{d._opener.focus({preventScroll:true});}catch{}}d._opener=null;}}
+function afterClose(d){ui.closed(d.id);{if(d.id==='detail-dialog'){closeBustViewer();detailAvatar?.destroy();detailAvatar=null;narrator.stop();bustReferenceRequest++;bustReferenceDisplay.replaceChildren();bustReferencePanel.open=false;bustReferenceStatus.textContent='Abra esta área para carregar o conceito visual.';if(resumeQuizAfterDetail&&!document.querySelector('dialog[open]')){resumeQuizAfterDetail=false;quizUI.draw();openDialog($('quiz-dialog'));$('quiz-title').focus({preventScroll:true});d._opener=null;return;}}if(d.id==='avatar-dialog')stopPreview();const next=afterDialogClose({entered,dialogOpen:!!document.querySelector('dialog[open]'),travelling,openerConnected:!!d._opener?.isConnected,openerOutsideScene:!!d._opener&&d._opener!==document.body&&!$('scene-container').contains(d._opener)});if(next.resume)setMovement(true);if(next.focus==='scene')$('scene-container').focus({preventScroll:true});else if(next.focus==='opener'){try{d._opener.focus({preventScroll:true});}catch{}}d._opener=null;}}
 const narrator=new AudioGuide({onChange:s=>{
  detailAvatar?.setState(s.state);
  $('narrate-pause').disabled=s.state!=='playing';$('narrate-play').disabled=['playing','loading'].includes(s.state);$('narrate-play').textContent=s.state==='paused'?'▶ Continuar':'▶ Ouvir minha história';
@@ -240,7 +248,28 @@ async function showSources(){info('Fontes e créditos',root=>{root.append(el('p'
 ROOMS.forEach(r=>{const option=el('option',r.title);option.value=r.id;$('room-filter').append(option);const t=el('button');t.append(el('b',r.years),el('span',r.title));t.onclick=()=>{changeRoom(r.id);document.querySelector('.museum-layout').scrollIntoView({behavior:'smooth'});};$('timeline-items').append(t);});
 SPECIALS.forEach(s=>{const a=el('article',undefined,'special-item');a.append(el('small',s.kind),el('h3',s.name),el('p',s.years),el('p',s.summary),link('Consultar a fonte ↗',s.source));$('special-grid').append(a);});
 $('search').oninput=()=>{if($('search').value.trim())$('room-filter').value='all';renderCollection();};$('room-filter').onchange=()=>renderCollection();$('previous-room').onclick=()=>changeRoom(activeRoom===1?6:activeRoom-1);$('next-room').onclick=()=>changeRoom(activeRoom===6?1:activeRoom+1);$('specials-button').onclick=()=>$('specials').scrollIntoView({behavior:'smooth'});
-$('enter-button').onclick=()=>startVisit();for(const id of ['read-button','collection-button','fallback-collection'])$(id).onclick=()=>$('collection').scrollIntoView({behavior:'smooth'});$('dismiss-tutorial').onclick=()=>{$('onboarding').hidden=true;$('scene-container').focus({preventScroll:true});};$('help-button').onclick=()=>$('onboarding').hidden=!$('onboarding').hidden;
+$('enter-button').onclick=()=>startVisit();for(const id of ['read-button','collection-button','fallback-collection'])$(id).onclick=()=>$('collection').scrollIntoView({behavior:'smooth'});$('dismiss-tutorial').onclick=()=>{setHelp(false,{returnFocus:false});$('scene-container').focus({preventScroll:true});};$('help-button').onclick=()=>setHelp($('onboarding').hidden);
+/* Painel de ajuda: × no topo, Esc fecha, foco vai ao painel e volta ao botão "?". */
+function setHelp(open,{returnFocus=true}={}){const ob=$('onboarding');if(open)ui.open('onboarding',{kind:'panel',area:'scene',close:()=>setHelp(false,{returnFocus:false})});ob.hidden=!open;if(open){ob.scrollTop=0;ob.focus({preventScroll:true});}else if(returnFocus&&ob.contains(document.activeElement))$('help-button').focus({preventScroll:true});}
+$('close-onboarding').onclick=()=>setHelp(false);
+new MutationObserver(()=>{const open=!$('onboarding').hidden;$('help-button').setAttribute('aria-expanded',String(open));if(open){if(!ui.isOpen('onboarding'))ui.open('onboarding',{kind:'panel',area:'scene',close:()=>setHelp(false,{returnFocus:false})});}else ui.closed('onboarding');}).observe($('onboarding'),{attributes:true,attributeFilter:['hidden']});
+/* "Mais opções": qualidade, início, tela cheia e RV num menu recolhível em telas menores. */
+function setMore(open){if(open)ui.open('scene-more',{kind:'menu',close:()=>setMore(false)});else ui.closed('scene-more');$('more-button').setAttribute('aria-expanded',String(open));$('scene-more').classList.toggle('open',open);if(open)$('scene-more').querySelector('button:not(:disabled)')?.focus({preventScroll:true});}
+$('more-button').onclick=()=>setMore($('more-button').getAttribute('aria-expanded')!=='true');
+$('scene-more').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.id!=='quality-button'&&matchMedia('(max-width:1100px)').matches)setTimeout(()=>setMore(false),0);});
+document.addEventListener('pointerdown',e=>{if($('more-button').getAttribute('aria-expanded')==='true'&&!e.target.closest('#scene-more,#more-button'))setMore(false);});
+// Esc fecha só a superfície do topo (o <dialog> nativo cuida de si); o foco volta a quem a abriu.
+const ESC_FOCUS={'scene-more':'more-button',onboarding:'help-button'};
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
+ const id=ui.escape();if(!id)return;e.preventDefault();$(ESC_FOCUS[id])?.focus({preventScroll:true});});
+setInputGate(()=>ui.blocksScene());
+/* Compartilhar museu: QR Code estático, link nativo de compartilhamento e cópia do endereço. */
+const MUSEUM_URL='https://galeriapresidencial3d.vercel.app/';
+function shareStatus(text){$('share-status').textContent=text;}
+async function copyMuseumUrl(){try{await navigator.clipboard.writeText(MUSEUM_URL);}catch{const t=document.createElement('textarea');t.value=MUSEUM_URL;t.setAttribute('readonly','');t.style.cssText='position:fixed;opacity:0';document.body.append(t);t.select();let ok=false;try{ok=document.execCommand('copy');}catch{}t.remove();if(!ok){shareStatus('Não foi possível copiar. Selecione o endereço acima e copie manualmente.');return false;}}shareStatus('Endereço copiado: '+MUSEUM_URL);return true;}
+$('copy-url-button').onclick=copyMuseumUrl;
+$('share-button').onclick=async()=>{const data={title:'Galeria Presidencial 3D',text:'Escaneie e explore a Galeria Presidencial 3D',url:MUSEUM_URL};if(navigator.share&&(!navigator.canShare||navigator.canShare(data))){try{await navigator.share(data);shareStatus('Obrigado por compartilhar o museu!');}catch(err){if(err?.name!=='AbortError')copyMuseumUrl();}}else copyMuseumUrl();};
+$('share-nav-button').onclick=()=>{$('compartilhar').scrollIntoView({behavior:reducedMotion?'auto':'smooth',block:'start'});$('share-title').setAttribute('tabindex','-1');$('share-title').focus({preventScroll:true});};
 $('reset-view').onclick=()=>{if(activeRoom===1)goHome();else travel({room:1,arrival:'entry',via:'elevator'});};$('fullscreen-button').onclick=()=>toggleFullscreen().catch(()=>toast('Tela cheia indisponível neste navegador.'));
 $('home-link').onclick=e=>{e.preventDefault();window.scrollTo({top:0,behavior:'smooth'});};$('vr-button').onclick=async()=>{try{startVisit(false);await enterXR();}catch{toast('Não foi possível iniciar a sessão de realidade virtual.');}};
 // Joystick virtual: o ponteiro que começa nele fica preso a ele; outro dedo pode girar a câmera ao mesmo tempo.
@@ -282,7 +311,7 @@ window.GP_DEBUG={state:getVisitorState};
 // Foco linear dentro da janela aberta (ou da página), para setas do controle remoto e direcional.
 const FOCUSABLE='button:not([disabled]),a[href],input:not([disabled]):not([type=hidden]),select:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
 function focusables(root){return [...root.querySelectorAll(FOCUSABLE)].filter(e=>!e.closest('[hidden]')&&e.getClientRects().length);}
-function moveFocus(dir){const root=document.querySelector('dialog[open]')||document.body;const list=focusables(root);const n=nextFocusIndex(list.length,list.indexOf(document.activeElement),dir);if(n>=0){list[n].focus();list[n].scrollIntoView?.({block:'nearest',inline:'nearest'});}}
+function moveFocus(dir){const top=ui.top(),root=document.querySelector('dialog[open]')||(top&&top.kind!=='modal'&&$(top.id))||document.body;const list=focusables(root);const n=nextFocusIndex(list.length,list.indexOf(document.activeElement),dir);if(n>=0){list[n].focus();list[n].scrollIntoView?.({block:'nearest',inline:'nearest'});}}
 window.addEventListener('keydown',e=>{
  const d=document.querySelector('dialog[open]');
  // Tecla "voltar" de controles remotos fecha a janela aberta.
@@ -300,13 +329,13 @@ function pollGamepad(){
  const now=performance.now(),dt=Math.min(.1,(now-gpLast)/1000);gpLast=now;
  const cur=readGamepad(pads[0]),pressed=newlyPressed(gpPrev,cur);gpPrev=cur;
  if(pressed.length||cur.move.x||cur.move.y||cur.look.x||cur.look.y)gamepadMode();
- const dialog=document.querySelector('dialog[open]'),inScene=entered&&!dialog&&!travelling&&!isXR();
+ const dialog=document.querySelector('dialog[open]'),inScene=entered&&!dialog&&!travelling&&!isXR()&&!ui.blocksScene();
  if(inScene){
   setJoystick(cur.move.x,cur.move.y);lookBy(cur.look.x,cur.look.y,dt);
   if(cur.buttons.lt)zoomCamera(4*dt);if(cur.buttons.rt)zoomCamera(-4*dt);
   for(const b of pressed){
    if(b==='a')interact();else if(b==='y')applyMode(nextMode(getCameraMode()));
-   else if(b==='x'||b==='start')$('onboarding').hidden=!$('onboarding').hidden;
+   else if(b==='x'||b==='start')setHelp($('onboarding').hidden);
    else if(b==='lb')$('prev-view').click();else if(b==='rb')$('next-view').click();
    else if(b==='select')toggleFullscreen().catch(()=>{});
   }
@@ -319,7 +348,7 @@ function pollGamepad(){
  if(dir&&shouldRepeat(now-gpHeld.since,gpHeld.last)){gpHeld.last=now-gpHeld.since;moveFocus(dir);}
  for(const b of pressed){
   if(b==='a'){const el=document.activeElement;if(el&&el!==document.body&&el.matches(FOCUSABLE))el.click();else if(!entered&&!dialog&&!$('enter-button').disabled)$('enter-button').focus();}
-  else if(b==='b'){if(dialog)dialog.close();}
+  else if(b==='b'){if(dialog)dialog.close();else{const id=ui.escape();if(id)$(ESC_FOCUS[id])?.focus({preventScroll:true});}}
   else if(b==='start'&&!entered&&!dialog&&ready)startVisit();
  }
 }

@@ -5,42 +5,42 @@
   "atlases": [
     {
       "id": "01-espada",
-      "src": "assets/01-espada.png",
+      "src": "assets/01-espada.webp",
       "width": 1536,
       "height": 1024,
       "period": "República da Espada"
     },
     {
       "id": "02-oligarquica",
-      "src": "assets/02-oligarquica.png",
+      "src": "assets/02-oligarquica.webp",
       "width": 1222,
       "height": 1287,
       "period": "República Oligárquica"
     },
     {
       "id": "03-vargas",
-      "src": "assets/03-vargas.png",
+      "src": "assets/03-vargas.webp",
       "width": 1536,
       "height": 1024,
       "period": "Era Vargas e transição"
     },
     {
       "id": "04-republica1946",
-      "src": "assets/04-republica1946.png",
+      "src": "assets/04-republica1946.webp",
       "width": 1536,
       "height": 1024,
       "period": "República de 1946"
     },
     {
       "id": "05-militar",
-      "src": "assets/05-militar.png",
+      "src": "assets/05-militar.webp",
       "width": 1312,
       "height": 1199,
       "period": "Ditadura militar"
     },
     {
       "id": "06-nova-republica",
-      "src": "assets/06-nova-republica.png",
+      "src": "assets/06-nova-republica.webp",
       "width": 1536,
       "height": 1024,
       "period": "Nova República"

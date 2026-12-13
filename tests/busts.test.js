@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 import {BUST_PROFILES} from '../dist/busts.js';import {PRESIDENTS} from '../dist/content.js';
 test('cada presidente tem um perfil de busto e um GLB válido com geometria finita',()=>{
  for(const p of PRESIDENTS){
-  assert.ok(BUST_PROFILES[p.id]);const b=fs.readFileSync(new URL('../dist/assets/busts/'+p.id+'.glb',import.meta.url));
+  assert.ok(BUST_PROFILES[p.id]);const b=fs.readFileSync(new URL('../modelos-legados/'+p.id+'.glb',import.meta.url));
   assert.equal(b.readUInt32LE(0),0x46546c67);assert.equal(b.readUInt32LE(4),2);assert.equal(b.readUInt32LE(8),b.length);
   const len=b.readUInt32LE(12);assert.equal(b.readUInt32LE(16),0x4e4f534a);const doc=JSON.parse(b.toString('utf8',20,20+len));
   assert.equal(doc.extras.presidentId,p.id);assert.equal(doc.extras.historicallyExact,false);
