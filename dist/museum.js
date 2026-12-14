@@ -481,6 +481,24 @@ if(qm.level==='2d'){
 $('fallback-retry').onclick=()=>location.reload();
 $('fallback-mode').onclick=()=>{$('scene-fallback').hidden=true;setExperienceMode('2d');};
 supportsXR().then(s=>{if(s){$('vr-button').disabled=false;$('vr-button').textContent='Entrar em RV';}});window.addEventListener('pagehide',()=>narrator.stop());
+/* Falhas não previstas (rede instável, áudio indisponível, recurso externo):
+   aviso compreensível uma única vez, sem travar a visita e sem perder o
+   progresso — as janelas e o acervo textual continuam funcionando. */
+let faultNotice='';
+function reportFault(message){if(message===faultNotice)return;faultNotice=message;toast(message);}
+window.addEventListener('unhandledrejection',e=>{
+ const text=String((e&&e.reason&&(e.reason.message||e.reason))||'');
+ if(/fetch|network|load failed|offline/i.test(text))reportFault('Falha de conexão ao carregar um recurso. Sua visita continua salva — tente novamente.');
+ else if(/audio|decode|media/i.test(text))reportFault('Um áudio não pôde ser carregado. O roteiro escrito continua disponível na ficha.');
+ else reportFault('Um recurso não carregou por completo. Sua visita continua salva.');
+});
+window.addEventListener('error',e=>{
+ const t=e.target;
+ if(!t||t===window||!t.tagName)return;
+ // Erros de download de <script>, <link> e <audio> (captura na fase de captura).
+ if(t.tagName==='SCRIPT'&&t.src&&t.src.includes('aframe'))return; // loadAFrame já trata
+ if(['SCRIPT','LINK','AUDIO'].includes(t.tagName))reportFault('Um recurso não pôde ser baixado ('+t.tagName.toLowerCase()+'). Verifique a conexão e continue pelo acervo.');
+},true);
 // Para testes e depuração no navegador (somente leitura).
 window.GP_DEBUG={state:getVisitorState};
 // Estado dos modos de experiência (somente leitura): usado pelos testes de

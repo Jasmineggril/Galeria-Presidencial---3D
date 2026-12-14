@@ -284,6 +284,31 @@ test('a biblioteca 3D é baixada sob demanda (o modo 2D não paga os 1,2 MB)', (
   assert.ok(museum.includes('if(qm.level===\'2d\')'), 'modo 2D nunca chama boot3D');
 });
 
+test('falhas não previstas viram aviso único e não perdem a visita', () => {
+  assert.ok(museum.includes("window.addEventListener('unhandledrejection'"), 'promessas rejeitadas tratadas');
+  assert.ok(museum.includes("window.addEventListener('error'"), 'erros de download capturados');
+  assert.ok(museum.includes('function reportFault('), 'aviso único por falha (sem repetição)');
+  assert.ok(museum.includes('Sua visita continua salva'), 'mensagem compreensível com recuperação');
+  // O A-Frame já tem tratamento próprio no loadAFrame (não duplica aviso).
+  assert.ok(museum.includes("t.src.includes('aframe')"), 'falha da biblioteca 3D não gera aviso duplicado');
+  // Falha da cena: mensagem + alternativa (recarregar ou ir para o 2D).
+  assert.ok(museum.includes('function failed(reason)'), 'falha da cena com motivo explicado');
+  assert.ok(museum.includes("$('fallback-retry').hidden=!(caps.webgl&&!sceneStarted)"), 'recarregar só quando faz sentido');
+  assert.ok(museum.includes("$('fallback-mode').hidden=false"), 'alternativa 2D sempre oferecida');
+  assert.ok(museum.includes("setExperienceMode('2d')"), 'saída para o 2D sem recarregar a página');
+  // Preferências, progresso e carteira são gravados fora da cena: a troca de
+  // modo e a falha gráfica não os tocam.
+  assert.ok(museum.includes('saveProgress(') && museum.includes('loadProgress('), 'progresso persistido');
+  assert.ok(museum.includes('saveWallet(') || museum.includes('loadWallet('), 'carteira persistida');
+});
+
+test('o modo Automático vem marcado no HTML mesmo antes de abrir as configurações', () => {
+  const form = html.slice(html.indexOf('id="settings-form"'), html.indexOf('</form>', html.indexOf('id="settings-form"')));
+  assert.match(form, /<input type="radio" name="mode" value="auto" checked>/);
+  const checked = [...form.matchAll(/name="mode" value="[^"]+" checked/g)].length;
+  assert.equal(checked, 1, 'exatamente um modo marcado por padrão');
+});
+
 test('o texto do acervo não depende da cena 3D em nenhum modo', () => {
   // Os guardas impedem que a cena pausada/inexistente bloqueie o conteúdo textual.
   assert.ok(museum.includes('if(in3D()){switchRoom('), 'troca de sala só na cena viva');
