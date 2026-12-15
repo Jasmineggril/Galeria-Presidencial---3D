@@ -461,7 +461,9 @@ async function boot3D(){
   error:failed,
   contextLost(){qm.noteContextLost();enter2D('A gráfica 3D perdeu o contexto (placa de vídeo, driver ou economia de energia).');toast('A sala 3D perdeu a conexão com a placa de vídeo. O museu segue no modo 2D acessível — fichas, quizzes e progresso continuam intactos.');},
   contextRestored(){toast('A gráfica 3D voltou a responder. Use “Voltar à sala 3D” no painel do modo 2D para retomar.');},
-  detail:openDetail,quiz:()=>startQuiz('room'),canteen:()=>canteenUI.open(activeRoom),guide:()=>{if(isXR()){toast('A conversa com o guia abre fora da realidade virtual. Saia do modo RV para ler e ouvir o guia.');return;}guideUI.open(activeRoom);},travel,lobby:leaveToLobby,finish:finishTour,
+  detail:openDetail,quiz:()=>startQuiz('room'),canteen:()=>canteenUI.open(activeRoom),guide:()=>{if(isXR()){toast('A conversa com o guia abre fora da realidade virtual. Saia do modo RV para ler e ouvir o guia.');return;}guideUI.open(activeRoom);},
+  // Vitrines: scene.js chama callbacks.object(id) por Espaço, Enter, E, clique, toque, HUD e controle.
+  object:id=>{if(isXR()){toast('A ficha do objeto abre fora da realidade virtual. Saia do modo RV para ler a ficha.');return;}narrator.stop();objectUI.show(id);},travel,lobby:leaveToLobby,finish:finishTour,
   nextMembers:id=>room(id)?members(id):[],
   narrate:p=>{current=find(p.id);narrator.load(current.narration,recordings[current.id]);narrator.play();},
   location:p=>{if(p&&p.zone){renderRoute(p.zone);return;}$('current-location').textContent=p?.name||room(activeRoom).title;},
