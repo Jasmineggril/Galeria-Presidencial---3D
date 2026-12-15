@@ -106,3 +106,9 @@ test('abrir janela: fecha a anterior, volta ao topo e o teclado virtual não esc
   assert.match(museum, /addEventListener\('focusin'[^\n]*scrollIntoView\(\{block:'center'/);
   assert.match(html, /<meta name="viewport" content="[^"]*interactive-widget=resizes-content/);
 });
+
+test('entrar no museu rola a página até a galeria 3D, respeitando o movimento reduzido', () => {
+  assert.match(museum, /\$\('enter-button'\)\.onclick=\(\)=>\{startVisit\(\);if\(entered&&!mode2d\)revealGallery\(\);\};/);
+  assert.match(museum, /function revealGallery\(\)\{[^\n]*if\(r\.top>=0&&r\.bottom<=innerHeight\)return;/, 'não rola quando a galeria já está inteira na tela');
+  assert.match(museum, /function revealGallery\(\)\{[^\n]*behavior:reducedMotion\?'auto':'smooth'/);
+});
