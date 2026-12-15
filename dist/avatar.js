@@ -87,10 +87,6 @@ function optionGroup(group, value) {
 
 export function normalizeAvatar(input) {
   const avatar = {...DEFAULT_AVATAR, ...(input || {})};
-  for (const group of ['skinTone','hairStyle','hairColor','outfit','outfitColor','shoes','accessory']) {
-    const optionId = avatar[group === 'skinTone' ? 'skinTone' : group];
-    // map field names
-  }
   // Validate each field against option lists.
   const fieldToGroup = {
     skinTone: 'skinTones',
