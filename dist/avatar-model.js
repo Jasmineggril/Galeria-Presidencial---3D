@@ -7,6 +7,7 @@
  * O personagem é construído olhando para -z (frente do Three.js).
  */
 import {AVATAR_OPTIONS, normalizeAvatar} from './avatar.js';
+import {GRIPS, HIDE_AT, stowPose, drawPose} from './held-pose.js';
 
 const pick = (group, id) => (AVATAR_OPTIONS[group].find(o => o.id === id) || AVATAR_OPTIONS[group][0]);
 
@@ -166,7 +167,11 @@ export function buildAvatar(THREE, input) {
     if (sleeve === 'long') add(elbow, cyl(0.056, 0.056, 0.03, 12), c.trim, [0, -0.19, 0]);
     add(elbow, sphere(0.058, 12, 10), c.skin, [0, -0.25, 0], [0, 0, 0], [0.9, 1.05, 0.8]);
     shoulder.rotation.z = side * 0.06;
-    arms.push({shoulder, elbow, side});
+    // Mão: âncora para itens segurados (só a direita, side = +1, segura objetos).
+    const hand = new THREE.Group(); hand.position.set(0, -0.25, 0); hand.name = side > 0 ? 'hand-right' : 'hand-left'; elbow.add(hand);
+    // `level` desfaz a rotação do braço: o item fica na pose pensada para o corpo (held-pose.js).
+    const level = new THREE.Group(); level.name = 'held-level'; hand.add(level);
+    arms.push({shoulder, elbow, side, hand, level});
   }
   if (longSkirt) for (const l of legs) l.hip.userData.skirt = true;
 
@@ -174,6 +179,32 @@ export function buildAvatar(THREE, input) {
   root.userData = {kind: 'visitor-avatar', parts: avatarParts(a), avatar: a};
 
   let phase = 0, amount = 0, time = 0, pose = 'stand', sit = 0;
+  // Item na mão direita: pegada atual, peso da pose (0–1) e ação em curso (guardar/tirar).
+  const right = arms.find(x => x.side > 0);
+  let grip = null, holdW = 0, action = null, heldObject = null;
+  /** Coloca (ou tira) o objeto 3D na mão, já com o deslocamento e a inclinação da pegada. */
+  function setHeldObject(obj, nextGrip) {
+    if (heldObject) right.level.remove(heldObject);
+    heldObject = obj || null; grip = obj ? (GRIPS[nextGrip] ? nextGrip : 'cup') : null;
+    if (heldObject) {
+      const g = GRIPS[grip]; heldObject.position.set(...g.item.offset); heldObject.rotation.set(...g.item.rot);
+      right.level.add(heldObject);
+    }
+  }
+  /**
+   * Ação animada no braço direito. kind 'stow' (guardar: o item some em HIDE_AT,
+   * com a mão no bolso ou na mochila) ou 'draw' (tirar: o item aparece em HIDE_AT).
+   * duration 0 conclui na hora (movimento reduzido).
+   */
+  function play(kind, {target = 'pocket', duration = 0.9, grip: actionGrip = grip || 'cup', onHide, onShow, onDone} = {}) {
+    if (action) { const a = action; action = null; a.finish(); }
+    let fired = false;
+    const fire = () => { if (fired) return; fired = true; if (kind === 'stow') { heldObject && (heldObject.visible = false); onHide?.(); } else { heldObject && (heldObject.visible = true); onShow?.(); } };
+    const finish = () => { fire(); if (kind === 'stow') holdW = 0; else holdW = 1; onDone?.(); };
+    if (kind === 'draw' && heldObject) heldObject.visible = false;
+    if (!(duration > 0)) { finish(); return; }
+    action = {kind, target, grip: actionGrip, t: 0, duration, fire, finish, fired: () => fired};
+  }
   /** Postura: 'stand' (em pé/caminhando) ou 'sit' (sentado em um banco). */
   function setPose(next) { pose = next === 'sit' ? 'sit' : 'stand'; }
   /** Anima parado (respiração), caminhada proporcional à velocidade (0–1) e sentar.
@@ -192,10 +223,28 @@ export function buildAvatar(THREE, input) {
       l.hip.rotation.x = s * (1 - sit) + 1.5 * sit;
       l.knee.rotation.x = walkKnee * (1 - sit) - 1.5 * sit;
     }
+    // Peso da pose de segurar: sobe com um item na mão, desce sem item.
+    const wantHold = heldObject && heldObject.visible && !action ? 1 : 0;
+    holdW = reducedMotion ? wantHold : holdW + (wantHold - holdW) * Math.min(1, dt * 9);
+    let override = null;
+    if (action) {
+      action.t += dt / action.duration;
+      if (!action.fired() && action.t >= HIDE_AT) action.fire();
+      const fn = action.kind === 'stow' ? stowPose : drawPose;
+      override = fn(Math.min(1, action.t), action.grip, action.target);
+      if (action.t >= 1) { const a = action; action = null; a.finish(); }
+    }
     for (const arm of arms) {
       const walkShoulder = -swing * arm.side * 0.5 + (1 - amount) * Math.sin(time * 1.3 + arm.side) * 0.03;
-      arm.shoulder.rotation.x = walkShoulder * (1 - sit) + 0.45 * sit;
-      arm.elbow.rotation.x = (0.18 + 0.3 * amount) * (1 - sit) + 0.75 * sit;
+      let sx = walkShoulder * (1 - sit) + 0.45 * sit, ex = (0.18 + 0.3 * amount) * (1 - sit) + 0.75 * sit, sz = arm.side * 0.06;
+      if (arm === right) {
+        const g = GRIPS[grip] || null;
+        // Segurando: o braço sai do balanço da caminhada e fica na pegada (um leve balanço permanece).
+        if (g && holdW > 0) { sx = sx * (1 - holdW) + (g.shoulder + sx * 0.15) * holdW; ex = ex * (1 - holdW) + g.elbow * holdW; sz = sz * (1 - holdW) + g.spread * holdW; }
+        if (override) { sx = override.shoulder; ex = override.elbow; sz = override.spread; }
+      }
+      arm.shoulder.rotation.x = sx; arm.elbow.rotation.x = ex; arm.shoulder.rotation.z = sz;
+      if (arm === right) { arm.level.rotation.x = -(sx + ex); arm.level.rotation.z = -sz; }
     }
     const bob = reducedMotion ? 0.012 : 0.03;
     // Sentado: quadril desce até o assento (0,5 m) e recua um pouco sobre o banco.
@@ -210,5 +259,6 @@ export function buildAvatar(THREE, input) {
     materials.forEach(m => m.dispose());
   }
   update(0, 0);
-  return {group: root, update, setPose, get pose() { return pose; }, dispose, height: 1.72};
+  return {group: root, update, setPose, get pose() { return pose; }, dispose, height: 1.72,
+    setHeldObject, play, hand: right.hand, get grip() { return grip; }, get holding() { return !!heldObject && heldObject.visible; }, get acting() { return action ? action.kind : null; }};
 }

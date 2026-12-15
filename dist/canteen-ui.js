@@ -164,7 +164,11 @@ export function createCanteenUI(deps) {
   function drawInventory(wallet) {
     const box = $('canteen-inventory'); box.replaceChildren();
     const entries = Object.entries(wallet.inventory).filter(([, n]) => n > 0);
-    if (!entries.length) { box.append(el('p', 'Nenhum item ainda. Compre algo em qualquer cantina.')); return; }
+    if (!entries.length) {
+      box.append(el('p', 'Nenhum alimento ainda. Compre algo em qualquer cantina.'));
+      if (deps.openInventory) { const all = el('button', '🎒 Ver reproduções, moedas e conquistas no Inventário Histórico', 'text-button'); all.type = 'button'; all.onclick = () => deps.openInventory(); box.append(all); }
+      return;
+    }
     const ul = el('ul');
     for (const [id, n] of entries) {
       const item = menuItem(id); if (!item) continue;
@@ -174,6 +178,7 @@ export function createCanteenUI(deps) {
       li.append(document.createTextNode(' '), b); ul.append(li);
     }
     box.append(ul);
+    if (deps.openInventory) { const all = el('button', '🎒 Abrir o Inventário Histórico', 'text-button'); all.type = 'button'; all.onclick = () => deps.openInventory(); box.append(all); }
   }
 
   function drawRules(cur) {

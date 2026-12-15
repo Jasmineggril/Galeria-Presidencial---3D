@@ -27,6 +27,9 @@ export const CANTEEN = { x: -7.25, width: 0.7, depth: 1.8 };
 /** Guia histórico da sala: à direita do caminho de entrada, fora da passadeira
  * central, das portas, do elevador, do totem do quiz e dos bustos. Olha para a entrada. */
 export const GUIDE = { x: 2.9, z: 2.4, radius: 0.45, lookAt: { x: 0, z: 5 } };
+/** Guarda-volumes: só na Sala 01, encostado na parede da entrada, à esquerda da porta,
+ * longe da cantina (x = -7,25), do caminho de chegada (x = 0) e do guia. Abre para a sala (-z). */
+export const LOCKER = { x: -5.5, z: 6.62, width: 1.9, depth: 0.5, reach: 1.25 };
 const ENTRY_Z = 7;
 const STAIR_X0 = -3.4, STAIR_X1 = -0.6;
 const LANDING_X0 = -4.6, LANDING_X1 = 0.6;
@@ -77,6 +80,9 @@ export function roomLayout({ roomId = 1, count = 2, totalRooms = 6 } = {}) {
   // Guia histórico da sala.
   const guide = { x: GUIDE.x, z: GUIDE.z, radius: GUIDE.radius, heading: Math.atan2(-(GUIDE.lookAt.x - GUIDE.x), -(GUIDE.lookAt.z - GUIDE.z)) };
   obstacles.push({ x: guide.x, z: guide.z, radius: guide.radius, kind: 'guide' });
+  // Guarda-volumes da entrada do museu.
+  const locker = first ? { x: LOCKER.x, z: LOCKER.z, width: LOCKER.width, depth: LOCKER.depth, rotation: 180 } : null;
+  if (locker) for (const off of [-0.65, 0, 0.65]) obstacles.push({ x: locker.x + off, z: locker.z, radius: 0.36, kind: 'locker' });
   // Vitrines dos objetos históricos: junto às paredes, entre as fileiras de bustos.
   const objects = objectSpots(roomId);
   for (const o of objects) obstacles.push({ x: o.x, z: o.z, radius: o.radius, kind: 'object', id: o.id });
@@ -112,7 +118,7 @@ export function roomLayout({ roomId = 1, count = 2, totalRooms = 6 } = {}) {
   return {
     roomId, first, last, count, zEnd, entryZ: ENTRY_Z, landingZ0, landingZ1,
     halfWidth: HALL_HALF_WIDTH, ceiling: CEILING, stair: { x0: STAIR_X0, x1: STAIR_X1 }, landing: { x0: LANDING_X0, x1: LANDING_X1, ceiling: LANDING_CEILING },
-    stations, obstacles, benches, quiz, canteen, guide, objects, doors, walk, volume, spawns
+    stations, obstacles, benches, quiz, canteen, guide, objects, locker, doors, walk, volume, spawns
   };
 }
 
@@ -260,7 +266,7 @@ export function findPath(layout, from, to, open, { cell = 0.4, maxNodes = 20000 
 }
 
 /** Peça ou porta mais próxima, priorizando o que está à frente do visitante. */
-export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2.3, doorReach = 1.9, benchReach = 0.9, quizReach = 1.3, canteenReach = 1.2, guideReach = 1.5, objectReach = OBJECT_REACH } = {}) {
+export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2.3, doorReach = 1.9, benchReach = 0.9, quizReach = 1.3, canteenReach = 1.2, guideReach = 1.5, objectReach = OBJECT_REACH, lockerReach = LOCKER.reach } = {}) {
   const fx = -Math.sin(heading), fz = -Math.cos(heading);
   const candidates = [];
   for (const s of layout.stations) {
@@ -294,6 +300,12 @@ export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2
     const d = Math.hypot(pos.x - o.x, pos.z - o.z) - o.radius;
     if (d <= objectReach) candidates.push({ type: 'object', id: o.id, x: o.x, z: o.z, d });
   }
+  if (layout.locker && Math.abs(pos.y ?? 0) <= 0.5) {
+    const l = layout.locker;
+    const dx = Math.max(0, Math.abs(pos.x - l.x) - l.width / 2), dz = Math.max(0, Math.abs(pos.z - l.z) - l.depth / 2);
+    const d = Math.hypot(dx, dz);
+    if (d <= lockerReach) candidates.push({ type: 'locker', x: l.x, z: l.z, d });
+  }
   for (const door of layout.doors) {
     const dy = Math.abs((pos.y ?? 0) - (door.y ?? 0));
     if (dy > 0.5) continue;
@@ -308,7 +320,7 @@ export function nearestInteractable(layout, pos, heading = 0, { stationReach = 2
   }
   // Um único alvo, de forma previsível: menor pontuação; empate desfeito pela
   // distância e depois por uma ordem fixa de tipo e identificador.
-  const order = { station: 0, guide: 1, object: 2, quiz: 3, canteen: 4, door: 5, bench: 6 };
+  const order = { station: 0, guide: 1, object: 2, quiz: 3, canteen: 4, locker: 5, door: 6, bench: 7 };
   candidates.sort((a, b) => (a.score - b.score) || (a.d - b.d) || (order[a.type] - order[b.type]) || String(a.index ?? a.id).localeCompare(String(b.index ?? b.id)));
   return candidates[0];
 }

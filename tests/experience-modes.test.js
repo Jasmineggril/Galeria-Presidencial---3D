@@ -299,7 +299,8 @@ test('falhas não previstas viram aviso único e não perdem a visita', () => {
   // Preferências, progresso e carteira são gravados fora da cena: a troca de
   // modo e a falha gráfica não os tocam.
   assert.ok(museum.includes('saveProgress(') && museum.includes('loadProgress('), 'progresso persistido');
-  assert.ok(museum.includes('saveWallet(') || museum.includes('loadWallet('), 'carteira persistida');
+  // A carteira é lida pelo inventário (collection-store.js), que o museu consulta para o item na mão.
+  assert.ok(museum.includes('saveWallet(') || museum.includes('loadWallet(') || museum.includes('heldItem('), 'carteira persistida');
 });
 
 test('o modo Automático vem marcado no HTML mesmo antes de abrir as configurações', () => {
