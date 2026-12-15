@@ -573,3 +573,8 @@ function pollGamepad(){
  }
 }
 window.addEventListener('gamepadconnected',()=>{if(!gpTimer){gpLast=performance.now();gpTimer=setInterval(pollGamepad,33);}});
+/* ---------------- links de outras páginas (ex.: História da Presidência): ?sala=N abre a sala; ?ficha=id abre a ficha */
+{const q=new URLSearchParams(location.search),sala=Number(q.get('sala')),ficha=q.get('ficha');
+ if(room(sala))changeRoom(sala);
+ if(ficha&&CATALOG.some(p=>p.id===ficha))openDetail(ficha);
+ else if(room(sala))requestAnimationFrame(()=>document.querySelector('.museum-layout')?.scrollIntoView({block:'start'}));}
