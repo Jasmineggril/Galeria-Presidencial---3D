@@ -123,7 +123,7 @@ test('museu e cena usam o gerenciador: modais, ajuda, menu, Esc, avisos e bloque
   assert.match(museum, /function afterClose\(d\)\{ui\.closed\(d\.id\);/);
   assert.match(museum, /ui\.open\('onboarding',\{kind:'panel',area:'scene'/);
   assert.match(museum, /ui\.open\('scene-more',\{kind:'menu'/);
-  assert.match(museum, /const id=ui\.escape\(\);if\(!id\)return;e\.preventDefault\(\);\$\(ESC_FOCUS\[id\]\)/);
+  assert.match(museum, /const id=ui\.escape\(\);if\(!id\)return;e\.preventDefault\(\);focusBack\(id\)/);
   assert.match(museum, /setInputGate\(\(\)=>ui\.blocksScene\(\)\);/);
   assert.match(museum, /inScene=entered&&!dialog&&!travelling&&!isXR\(\)&&!ui\.blocksScene\(\)/, 'controle de video game também respeita a conversa aberta');
   assert.match(scene, /const blocked = \(\) => !state\.enabled \|\| document\.querySelector\('dialog\[open\]'\) \|\| inputGate\(\);/);

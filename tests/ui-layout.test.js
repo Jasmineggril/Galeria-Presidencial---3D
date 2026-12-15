@@ -127,3 +127,12 @@ test('nomes acessíveis incluem o texto visível e o HUD do celular cabe numa li
   assert.match(museum, /const HUD_ORDER=\['hud-passport'/);
   assert.match(museum, /inMenu=simple&&\(b\.hasAttribute\('data-secondary'\)\|\|narrowHud\.matches\)/);
 });
+
+test('auditoria 15/12: foco volta ao Menu, oferta de desempenho espera a janela fechar e nomes batem com o texto', () => {
+  assert.match(museum, /function focusBack\(id\)\{[^\n]*closest\('#scene-more'\)\)t=\$\('more-button'\)/);
+  assert.match(museum, /if\(d\._opener&&d\._opener\.checkVisibility&&!d\._opener\.checkVisibility\(\)&&d\._opener\.closest\('#scene-more'\)\)d\._opener=\$\('more-button'\)/);
+  assert.match(museum, /if\(document\.querySelector\('dialog\[open\]'\)\)\{pendingOffer=d;return;\}/, 'a oferta não substitui uma janela aberta');
+  assert.match(museum, /if\(pendingOffer&&!document\.querySelector\('dialog\[open\]'\)\)/);
+  assert.match(museum, /setAttribute\('aria-label',\$\('camera-cycle'\)\.textContent\+' — câmera: '/);
+  assert.match(html, /<button id="camera-cycle" aria-label="CÂM — trocar modo de câmera">CÂM/);
+});

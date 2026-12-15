@@ -24,3 +24,20 @@ Depois das correções a auditoria não encontrou violações, e o console não 
 
 - Todos os arquivos referenciados pelas páginas respondem com 200. O site publicado envia HSTS, `X-Content-Type-Options`, `Referrer-Policy` e `Permissions-Policy`.
 - Continua pendente: narrações gravadas pela ElevenLabs. A chave disponível não tem as permissões de leitura de usuário, leitura de vozes e Text to Speech, e o ID de voz não está no repositório. O site usa a voz do navegador e informa isso no cartão.
+
+## Segunda auditoria completa (15/12/2026, depois da publicação do HUD)
+
+Percurso automatizado no site publicado, no computador (1366 px) e no celular (Pixel 7): entrada, museu, cada atalho do HUD (Passaporte, Visitas, Diário, Inventário, Ranking, Ajustes), Cantina, Guia, Objetos, Quiz e `historia.html`. Cada janela foi aberta, verificada com axe-core e fechada com Esc.
+
+Sem problemas: 157 requisições sem erro, nenhum erro de JavaScript, × visível no topo de todas as janelas, nenhuma rolagem horizontal, `historia.html` sem violações. Primeira pintura em ~0,7 s (computador) e ~0,2 s (celular), ~3 MB transferidos na entrada do museu.
+
+| Problema | Onde | Correção |
+| --- | --- | --- |
+| A oferta automática "O aparelho está com pouco desempenho" abria por cima e fechava a janela que o visitante estava lendo (por exemplo, Ajustes) | Modo Automático em aparelho lento | a oferta espera a janela fechar e só então aparece |
+| No celular, fechar uma janela aberta pelo Menu deixava o foco perdido, porque o botão de origem estava escondido dentro do Menu fechado | Passaporte, Visitas, Diário, Inventário, Ranking, Ajustes | o foco volta para o botão Menu |
+| Abas do inventário com nome acessível diferente do texto visível | Inventário | ícone oculto para leitores de tela; contagem lida como "3 itens" |
+| Prévia 3D marcada como imagem, mas com botões de girar dentro | Objetos e Inventário | a área passou a ser um grupo com nome |
+| Botão de câmera do celular ("3ª") com nome que não começava pelo texto visível | Celular | nome passa a começar pelo texto mostrado |
+| Contraste 4,2:1 nos avisos de rodapé | Ajustes e Objetos | cor escurecida para mais de 4,5:1 |
+
+Depois das correções a auditoria local não encontrou violações em nenhuma das janelas, nas duas larguras.

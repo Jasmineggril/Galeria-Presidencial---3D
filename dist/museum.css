@@ -810,3 +810,4 @@ html.reduce-motion *{animation:none!important;transition:none!important;scroll-b
 /* v0.18: contraste AA (axe) — números das salas, anos e selo dos cartões */
 .room-button b{color:#e2c891}.room-button small{color:#ccd6cb}.collection-card .card-num{color:#7a5b2c}
 .route li{color:#3f3522}
+.disclaimer,#object-voice-note{color:#5c5d4d}
