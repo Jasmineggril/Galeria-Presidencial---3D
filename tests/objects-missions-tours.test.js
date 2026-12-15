@@ -178,7 +178,11 @@ test('visitas: painel não modal com controles e janelas abertas pausam o relóg
 test('HUD: salas, passaporte, visitas, diário, inventário, ranking, áudio, configurações e ajuda', () => {
   for (const id of ['hud-rooms', 'hud-passport', 'hud-tours', 'hud-diary', 'hud-inventory', 'hud-ranking', 'hud-audio', 'hud-settings', 'help-button', 'rooms-menu', 'fps-meter'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  for (const m of html.matchAll(/<button id="(hud-[a-z]+)"[^>]*>/g)) assert.match(m[0], /aria-label="[^"]+"/, m[1] + ': nome acessível');
+  // Cada atalho mostra o nome por extenso; o nome acessível é esse texto (sem aria-label diferente do visível).
+  for (const m of html.matchAll(/<button id="(hud-[a-z]+)"[^>]*>[^]*?<\/button>/g)) {
+    assert.match(m[0], /<span class="hud-label">[^<]+<\/span>/, m[1] + ': rótulo visível');
+    assert.doesNotMatch(m[0], /aria-label=/, m[1] + ': sem aria-label divergente do rótulo');
+  }
   assert.match(html, /id="hud-rooms"[^>]*aria-expanded="false" aria-controls="rooms-menu"/);
   assert.match(museum, /ui\.open\('rooms-menu',\{kind:'menu'/);
   assert.match(museum, /'rooms-menu':'hud-rooms','tour-panel':'hud-tours'/);

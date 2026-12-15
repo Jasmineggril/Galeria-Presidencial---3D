@@ -269,7 +269,8 @@ test('as quatro opções estão no painel de configurações, com o Automático 
 
 test('status da galeria é região viva e o botão de qualidade anuncia o modo', () => {
   assert.match(html, /<span id="gallery-status" role="status">/);
-  assert.ok(museum.includes("$('quality-button').setAttribute('aria-label','Modo de experiência: '"));
+  // O nome acessível é o próprio texto visível ("Modo: …"), sem aria-label divergente.
+  assert.ok(museum.includes("$('quality-button').textContent='Modo: '+m;$('quality-button').removeAttribute('aria-label');"));
   assert.ok(css.includes('html.mode-2d'), 'CSS do modo 2D');
   assert.ok(css.includes('html.mode-2d #scene-container'), 'cena escondida no 2D');
   assert.ok(css.includes('.mode2d-panel'), 'estilo do painel 2D');

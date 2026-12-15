@@ -773,3 +773,40 @@ html.reduce-motion *{animation:none!important;transition:none!important;scroll-b
 .masthead nav .nav-link{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;font-size:13px;color:var(--ink);text-decoration:none;white-space:nowrap;font-weight:600}
 .masthead nav .nav-link:hover,.masthead nav .nav-link:focus-visible{text-decoration:underline}
 
+
+/* ==== v0.18: HUD acessível — rótulos visíveis e painéis com × no topo ==== */
+/* Botões da barra: ícone em cima, nome por extenso embaixo (o nome visível é o nome acessível). */
+.scene-tools .hud-button{flex-direction:column;gap:2px;min-width:56px;min-height:52px;padding:4px 6px;line-height:1}
+.scene-tools .hud-button>[aria-hidden]{font-size:18px;line-height:1}
+.scene-tools .hud-button .hud-glyph{font:700 18px/1 Arial,sans-serif}
+.scene-tools .hud-main .hud-label,.scene-tools>.hud-button .hud-label{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:nowrap;font:600 11px/1.1 Arial,sans-serif;letter-spacing:.1px}
+#more-button,.scene-tools[data-hud=simples] #more-button{display:inline-flex;font-size:inherit}
+/* O "Menu" é sempre um painel (também em telas muito largas). */
+.scene-tools .scene-more,.scene-tools[data-hud=simples] .scene-more{display:none;position:absolute;top:calc(100% + 6px);right:0;flex-direction:column;gap:4px;width:min(300px,calc(100vw - 24px));min-width:0;max-width:calc(100vw - 24px);padding:0 6px 6px;background:var(--paper,#f6f3eb);border:1px solid #d9d5c8;border-radius:12px;box-shadow:0 14px 34px #10251f45}
+.scene-tools .scene-more.open,.scene-tools[data-hud=simples] .scene-more.open{display:flex}
+.scene-tools .scene-more .tool-button,.scene-tools .scene-more .tool-button.wide{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:44px;min-width:0;padding:0 12px;font:500 14px Arial,sans-serif;text-align:left;border-radius:8px}
+.scene-tools .scene-more .hud-button>[aria-hidden]{font-size:18px}
+.scene-tools .scene-more .hud-button .hud-label{font:500 14px Arial,sans-serif}
+.scene-more #reset-view::after,.scene-more #fullscreen-button::after{content:attr(aria-label);font:500 14px Arial,sans-serif}
+.scene-tools .rooms-menu{width:min(300px,calc(100vw - 24px));min-width:0;padding:0 6px 6px}
+.rooms-menu .menu-items{display:flex;flex-direction:column;gap:4px}
+/* Cabeçalho dos painéis: título e × sempre visíveis no topo, mesmo rolando a lista. */
+.hud-panel .menu-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -6px 2px;padding:6px 6px 6px 14px;background:var(--paper,#f6f3eb);border-bottom:1px solid #e2dccd;border-radius:12px 12px 0 0}
+.hud-panel .menu-title{font:700 12px Arial,sans-serif;letter-spacing:1px;text-transform:uppercase;color:#5d4b2c}
+.hud-panel .menu-close{display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;padding:0;border:1px solid #d9d5c8;border-radius:50%;background:#fff;color:var(--ink);font:400 26px/1 Arial,sans-serif;cursor:pointer}
+.hud-panel .menu-close:hover{background:#efe9dc}
+.hud-panel .menu-close:focus-visible{outline:3px solid #ad915e;outline-offset:2px}
+/* No completo a barra já diz a sala; a etiqueta "Galeria 3D" sai para dar lugar aos rótulos. */
+.gallery:has(.scene-tools[data-hud=completo]:not([hidden])) .gallery-label{display:none}
+/* Contraste reforçado: rótulos e bordas mais firmes. */
+.high-contrast .scene-tools .hud-button{border:2px solid var(--ink)}
+.high-contrast .hud-panel .menu-close{border:2px solid var(--ink)}
+@media (max-width:700px){
+ .scene-tools .hud-button{min-width:52px;min-height:52px;padding:4px}
+ .scene-tools .hud-main .hud-label,.scene-tools>.hud-button .hud-label{font-size:10.5px}
+ .scene-tools .scene-more,.scene-tools .rooms-menu{width:calc(100vw - 32px)}
+}
+
+/* v0.18: contraste AA (axe) — números das salas, anos e selo dos cartões */
+.room-button b{color:#e2c891}.room-button small{color:#ccd6cb}.collection-card .card-num{color:#7a5b2c}
+.route li{color:#3f3522}

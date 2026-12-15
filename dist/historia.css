@@ -1,4 +1,4 @@
-:root{--ink:#203c34;--paper:#f6f3eb;--gold:#8a6a3a;--line:#d9d5c8;--muted:#4f5a52}
+:root{--ink:#203c34;--paper:#f6f3eb;--gold:#765a2e;--line:#d9d5c8;--muted:#4f5a52}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
