@@ -50,7 +50,6 @@ O museu permite conhecer o acervo pela circulação nas salas ou pelo acesso dir
 | Web Speech API | Narração alternativa pela voz do navegador |
 | Gamepad API | Controles de videogame |
 | ElevenLabs | Produção das gravações de narração (fora do site) |
-| GLB/glTF | Modelos tridimensionais da versão anterior dos bustos (guardados em `modelos-legados/`, fora do site publicado) |
 | LocalStorage | Preferências, progresso, quizzes e carteira do convidado |
 | Node.js | Backend opcional e testes automatizados (`node:test`) |
 | Python | Servidor HTTP simples para desenvolvimento |
@@ -524,7 +523,6 @@ Esses recursos não equivalem a uma certificação de conformidade. A acessibili
 | `tests/` | Testes automatizados |
 | `scripts/` | Utilitários de desenvolvimento |
 | `docs/` | Documentação complementar, roteiros de narração, dados públicos e capturas de tela |
-| `modelos-legados/` | Modelos GLB da versão anterior dos bustos, não publicados; usados só pelos testes |
 
 `dist/content.js` e `dist/app.js` são a primeira versão, com cinco peças, mantida como referência e não usada pelo `index.html`.
 
