@@ -229,3 +229,23 @@ export function objectPanels(obj) {
   for (const seg of obj.text) for (const b of seg.basis) if (b.panel) ids.add(b.panel);
   return [...ids];
 }
+
+/**
+ * "Por que importa": leitura didática do museu para cada objeto. Não traz fatos
+ * novos: apenas relaciona os fatos já citados na ficha (e nas fontes dela) com
+ * a história da Presidência. É interpretação/simplificação, e a ficha a rotula assim.
+ */
+export const OBJECT_IMPORTANCE = Object.freeze({
+  'decreto-1-1889': 'É o ponto de partida do museu: o primeiro ato do novo regime marca a passagem da Monarquia para a República e a criação de um país federativo, organizado em Estados. Todas as salas seguintes partem desta mudança.',
+  'constituicao-1891': 'Mostra que ter eleições não bastava para haver participação ampla: as regras de alistamento definiam quem podia escolher os governantes. Comparar estas regras com as de 1932 e de 1988 ajuda a ver como o eleitorado se ampliou.',
+  'mapa-cafe-ferrovias': 'Ajuda a entender por que a economia exportadora, apoiada no café, pesava tanto na política do período, e por que a crise de 1929 teve efeitos que chegaram à Presidência.',
+  'cartilha-aprendizes': 'Liga educação e cidadania: com a exclusão dos analfabetos do alistamento, aprender a ler também era um caminho para participar das eleições.',
+  'cedula-1932': 'Marca uma mudança nas regras do voto: Justiça Eleitoral, voto secreto e o voto das mulheres reconhecido em lei. São temas que reaparecem em todas as salas seguintes.',
+  'clt-1943': 'Lembra que um mesmo governo pode deixar marcas diferentes e contraditórias: direitos trabalhistas que ainda são referência e, ao mesmo tempo, um período de ditadura, censura e repressão.',
+  'planta-brasilia': 'Representa um projeto de desenvolvimento associado à Presidência, com conquistas e custos: a nova capital e o crescimento econômico vieram junto com inflação e dificuldades de financiamento.',
+  'lei-petrobras': 'Situa a criação da Petrobras num governo eleito pelo voto direto, depois do Estado Novo e sob a Constituição de 1946, ajudando a comparar as duas passagens de Vargas pela Presidência.',
+  'maquina-redacao': 'Mostra o efeito concreto do AI-5 no cotidiano: com mais censura, a informação que chegava ao público passava a ser controlada. A folha em branco convida a pensar no que deixou de ser publicado.',
+  'lei-anistia': 'Reúne três momentos da transição democrática: a anistia, a campanha pelas eleições diretas e, anos depois, a investigação das violações de direitos humanos pela Comissão Nacional da Verdade.',
+  'constituicao-1988': 'É a Constituição em vigor: ampliou quem pode votar, tratou o racismo como crime e organiza as regras da Presidência até hoje. Comparar com 1891 mostra o caminho percorrido.',
+  'cedula-real': 'Mostra como a economia e a política se cruzam: a estabilidade da moeda mudou o cotidiano e influenciou o cenário político, junto com a possibilidade de reeleição.'
+});

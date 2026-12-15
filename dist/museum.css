@@ -764,3 +764,9 @@ html.reduce-motion *{animation:none!important;transition:none!important;scroll-b
 .held-indicator[hidden]{display:none}
 .room-actions .held-indicator{align-self:center}
 .inventory-dialog .canteen-virtual{color:#5d4b2c;font-size:13px}
+.object-stage{margin:12px 0;height:230px;border:1px solid #e0d6bd}
+.object-stage[hidden]{display:none}
+.object-importance{margin-top:14px}
+.object-record{margin:14px 0;padding:10px 14px;background:#eef1e8;border-left:4px solid #3f6b55}
+.object-record-line{margin:4px 0;font-size:14px;line-height:1.5;color:#203c34}
+.object-record-line .text-button{min-height:36px}

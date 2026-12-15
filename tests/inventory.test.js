@@ -164,3 +164,21 @@ test('guarda-volumes: só na Sala 01, alcançável a partir da entrada e sem blo
   // A porta de entrada e o totem continuam livres.
   assert.ok(isWalkable(L, 0, 5.5));
 });
+
+test('ficha do objeto: "por que importa" para todos, prévia 3D, narração e registro', async () => {
+  const {OBJECT_IMPORTANCE} = await import('../dist/objects.js');
+  const {readFileSync} = await import('node:fs');
+  for (const o of OBJECTS) {
+    const t = OBJECT_IMPORTANCE[o.id];
+    assert.ok(t && t.length > 60, 'sem "por que importa": ' + o.id);
+  }
+  const html = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+  const dialog = html.match(/<dialog id="object-dialog"[\s\S]*?<\/dialog>/)[0];
+  for (const id of ['object-stage', 'object-listen', 'object-stop', 'object-restart', 'object-caption', 'object-voice-note', 'object-importance', 'object-record'])
+    assert.match(dialog, new RegExp('id="' + id + '"'), 'falta ' + id);
+  assert.match(dialog, /voz sintética, não uma gravação histórica/);
+  assert.match(dialog, /class="close-dialog" data-close/);
+  const ui = readFileSync(new URL('../dist/object-ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /dialog\.addEventListener\('close', \(\) => \{ narrator\.stop\(\); stopPreview\(\); \}\)/, 'fechar a ficha para a narração e libera a prévia');
+  assert.match(ui, /level\(\) !== '2d'/, 'sem prévia WebGL no modo 2D');
+});

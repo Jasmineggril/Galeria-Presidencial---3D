@@ -13,6 +13,7 @@ import {loadInventory, loadCollection, holdItem, stowItem, depositItem, withdraw
 import {GUIDE_SOURCES} from './sources.js';
 import {SOURCES as HISTORY_SOURCES} from './history-data.js';
 import {ROOMS} from './catalog.js';
+import {mountPreview} from './model-preview.js';
 import {buildHeldModel} from './held-models.js';
 
 const $ = id => document.getElementById(id);
@@ -158,43 +159,12 @@ export function createInventoryUI(deps = {}) {
     const T = window.AFRAME?.THREE;
     const fallback = () => { stage.classList.add('inventory-stage-icon'); stage.append(el('span', itemIcon(item), 'inventory-big-icon')); };
     if (level() === '2d' || !T || !item.shape) { fallback(); return; }
-    const canvas = document.createElement('canvas'); let gl = null;
-    try { gl = canvas.getContext('webgl2') || canvas.getContext('webgl'); } catch { gl = null; }
-    if (!gl) { fallback(); return; }
     const model = buildHeldModel(T, item.shape, {detail: level() === 'full' ? 1 : 0});
     if (!model) { fallback(); return; }
-    stage.append(canvas);
-    const renderer = new T.WebGLRenderer({canvas, context: gl, antialias: true, alpha: true}); renderer.outputColorSpace = T.SRGBColorSpace; renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    const sc = new T.Scene(); sc.add(new T.HemisphereLight('#fff6e4', '#5a5040', 1.3)); const key = new T.DirectionalLight('#ffe8c8', 1.7); key.position.set(1, 2, 2); sc.add(key);
-    const pivot = new T.Group(); sc.add(pivot);
-    const box = new T.Box3().setFromObject(model.group), size = box.getSize(new T.Vector3()), center = box.getCenter(new T.Vector3());
-    model.group.position.sub(center); pivot.add(model.group);
-    const scale = 1 / Math.max(size.x, size.y, size.z, 0.01); pivot.scale.setScalar(scale);
-    const cam = new T.PerspectiveCamera(32, 1, 0.05, 20); cam.position.set(0, 0.9, 2.1); cam.lookAt(0, 0, 0);
-    const reduced = !!deps.reducedMotion?.();
-    preview = {renderer, model, raf: 0, angle: 0.6, tilt: -0.35, drag: null, last: performance.now()};
-    const resize = () => { const w = stage.clientWidth || 260, h = stage.clientHeight || 200; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
-    resize();
-    const loop = now => {
-      if (!preview) return; const dt = Math.min(0.05, (now - preview.last) / 1000); preview.last = now;
-      if (!reduced && !preview.drag) preview.angle += dt * 0.5;
-      pivot.rotation.set(preview.tilt, preview.angle, 0); renderer.render(sc, cam);
-      preview.raf = requestAnimationFrame(loop);
-    };
-    preview.raf = requestAnimationFrame(loop);
-    canvas.addEventListener('pointerdown', e => { if (preview) { preview.drag = {x: e.clientX, y: e.clientY}; canvas.setPointerCapture?.(e.pointerId); } });
-    canvas.addEventListener('pointermove', e => { if (!preview?.drag) return; preview.angle += (e.clientX - preview.drag.x) * 0.012; preview.tilt = Math.max(-1.2, Math.min(1.2, preview.tilt + (e.clientY - preview.drag.y) * 0.008)); preview.drag = {x: e.clientX, y: e.clientY}; });
-    const end = () => { if (preview) preview.drag = null; };
-    canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
-    const turn = el('div', undefined, 'inventory-turn');
-    const tb = (label, aria, d) => { const b = el('button', label, 'tool-button'); b.type = 'button'; b.setAttribute('aria-label', aria); b.onclick = () => { if (preview) preview.angle += d; }; return b; };
-    turn.append(tb('↺', 'Girar para a esquerda', -0.5), tb('↻', 'Girar para a direita', 0.5));
-    stage.append(turn);
+    preview = mountPreview(stage, {THREE: T, object: model.group, dispose: () => model.dispose(), reducedMotion: !!deps.reducedMotion?.()});
+    if (!preview) { model.dispose(); fallback(); }
   }
-  function stopPreview() {
-    if (!preview) return;
-    cancelAnimationFrame(preview.raf); preview.model.dispose(); preview.renderer.dispose(); preview.renderer.forceContextLoss?.(); preview = null;
-  }
+  function stopPreview() { preview?.dispose(); preview = null; }
 
   function setMode(next) {
     mode = next === 'locker' ? 'locker' : 'inventory';
