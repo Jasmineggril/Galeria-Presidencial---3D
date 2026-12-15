@@ -75,8 +75,15 @@ test('celular: painel inferior com alça no cabeçalho; menos movimento desliga 
 
 test('HUD: ajuda com × no topo, Esc e foco; menu "Mais opções" recolhível; botões de 44 px', () => {
   assert.match(html, /<aside class="onboarding" id="onboarding" hidden role="region" aria-labelledby="onboarding-title" tabindex="-1"><div class="panel-head">[^]*?<button id="close-onboarding" class="close-dialog" aria-label="Fechar janela"/);
-  assert.match(html, /<button id="help-button" class="tool-button" aria-label="Ajuda e controles" aria-expanded="false" aria-controls="onboarding"/);
-  assert.match(html, /<button id="more-button" class="tool-button" aria-label="Mais opções" aria-expanded="false" aria-controls="scene-more"[^>]*>⋯<\/button><div id="scene-more" class="scene-more" role="group" aria-label="Mais opções"><button id="quality-button"/);
+  assert.match(html, /<button id="help-button" class="tool-button hud-button" type="button" aria-expanded="false" aria-controls="onboarding"[^>]*>[^]*?<span class="hud-label">Ajuda<\/span><\/button>/);
+  // Menu do museu: rótulo visível e painel com título e × no topo.
+  assert.match(html, /<button id="more-button" class="tool-button hud-button" aria-expanded="false" aria-controls="scene-more"[^>]*>[^]*?<span class="hud-label">Menu<\/span><\/button><div id="scene-more" class="scene-more hud-panel" role="group" aria-labelledby="scene-more-title"><div class="menu-head"><span class="menu-title" id="scene-more-title">Menu do museu<\/span><button type="button" class="menu-close" id="scene-more-close" aria-label="Fechar menu do museu"/);
+  assert.match(html, /<div id="rooms-menu" class="rooms-menu hud-panel" role="group" aria-labelledby="rooms-menu-title"><div class="menu-head"><span class="menu-title" id="rooms-menu-title">Ir para outra sala<\/span><button type="button" class="menu-close" id="rooms-menu-close" aria-label="Fechar lista de salas"/);
+  assert.match(museum, /\$\('scene-more-close'\)\.onclick=\(\)=>\{setMore\(false\);\$\('more-button'\)\.focus/, '× do menu fecha e devolve o foco');
+  assert.match(museum, /\$\('rooms-menu-close'\)\.onclick=\(\)=>\{setRoomsMenu\(false\);\$\('hud-rooms'\)\.focus/, '× das salas fecha e devolve o foco');
+  assert.match(museum, /function applyHudLayout\(\)\{[^\n]*placeHudButtons\(true\)/, 'barra completa passa sozinha ao modo compacto quando não cabe');
+  assert.match(css, /\.hud-panel \.menu-head\{position:sticky;top:0/, 'título e × ficam no topo ao rolar');
+  assert.match(css, /\.hud-panel \.menu-close\{[^}]*width:44px;height:44px/, '× com 44 px');
   assert.match(museum, /document\.addEventListener\('keydown',e=>\{if\(e\.key!=='Escape'\|\|document\.querySelector\('dialog\[open\]'\)\)return;\n const id=ui\.escape\(\);/);
   assert.match(museum, /function setHelp\(open,\{returnFocus=true\}=\{\}\)/);
   assert.match(museum, /new MutationObserver\(\(\)=>\{const open=!\$\('onboarding'\)\.hidden;\$\('help-button'\)\.setAttribute\('aria-expanded'/);
@@ -111,4 +118,12 @@ test('entrar no museu rola a página até a galeria 3D, respeitando o movimento 
   assert.match(museum, /\$\('enter-button'\)\.onclick=\(\)=>\{startVisit\(\);if\(entered&&!mode2d\)revealGallery\(\);\};/);
   assert.match(museum, /function revealGallery\(\)\{[^\n]*if\(r\.top>=0&&r\.bottom<=innerHeight\)return;/, 'não rola quando a galeria já está inteira na tela');
   assert.match(museum, /function revealGallery\(\)\{[^\n]*behavior:reducedMotion\?'auto':'smooth'/);
+});
+
+test('nomes acessíveis incluem o texto visível e o HUD do celular cabe numa linha', () => {
+  assert.doesNotMatch(museum, /setAttribute\('aria-label','Sala '\+r\.id/, 'botões de sala usam o texto visível como nome');
+  assert.doesNotMatch(museum, /setAttribute\('aria-label','Conhecer '\+p\.name\)/);
+  assert.match(museum, /read\.append\(el\('span',' — '\+p\.name,'visually-hidden'\)\)/);
+  assert.match(museum, /const HUD_ORDER=\['hud-passport'/);
+  assert.match(museum, /inMenu=simple&&\(b\.hasAttribute\('data-secondary'\)\|\|narrowHud\.matches\)/);
 });
