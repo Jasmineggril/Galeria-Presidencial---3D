@@ -230,7 +230,7 @@ dialog{max-height:min(88vh,92dvh);overflow:auto;overscroll-behavior:contain}
  .masthead{height:auto;flex-wrap:wrap;gap:4px 16px;padding:10px max(4%,env(safe-area-inset-left)) 4px}
  .masthead nav{order:3;flex:1 1 100%;margin-left:0;overflow-x:auto;gap:4px;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
  .masthead nav::-webkit-scrollbar{display:none}
- .masthead nav button,.masthead nav button:last-child{display:inline-flex;align-items:center;font-size:13px;padding:0 12px;min-height:44px;flex-shrink:0;border:1px solid #d9d5c8;border-radius:999px;background:#fffcf5}
+ .masthead nav button,.masthead nav button:last-child,.masthead nav .nav-link{display:inline-flex;align-items:center;font-size:13px;padding:0 12px;min-height:44px;flex-shrink:0;border:1px solid #d9d5c8;border-radius:999px;background:#fffcf5}
 }
 /* Celular em pé */
 @media(max-width:700px){
@@ -717,3 +717,59 @@ html.reduce-motion *{animation:none!important;transition:none!important;scroll-b
 @media (min-width:701px){.room-description{flex-wrap:wrap}.room-actions{flex-wrap:wrap;flex-shrink:1;justify-content:flex-end;max-width:min(560px,100%)}.room-actions button{flex:0 1 auto}}
 /* Menu do topo cabe entre 1024 e 1180 px. */
 @media (min-width:701px) and (max-width:1180px){.masthead nav{gap:6px}.masthead nav button{padding-left:6px;padding-right:6px;font-size:13px}}
+/* ---------------- Inventário Histórico e guarda-volumes (inventory-ui.js) */
+.inventory-dialog{width:min(1080px,calc(100vw - 16px))}
+.inventory-status-bar{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:space-between;margin:6px 0 10px;font:14px/1.4 Arial,sans-serif}
+.inventory-status-bar p{margin:0}
+#inventory-held{font-weight:700;color:#233e34}
+.inventory-filters{display:grid;gap:10px;margin-bottom:12px}
+.inventory-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.inventory-tab{display:flex;align-items:center;gap:6px;min-height:40px;padding:6px 12px;border:1px solid #cfc6ad;background:#fbf7ec;color:#203c34;font:600 13px Arial,sans-serif;white-space:nowrap;cursor:pointer}
+.inventory-tab[aria-pressed="true"]{background:#233e34;color:#f3eee0;border-color:#233e34}
+.inventory-count{min-width:20px;padding:1px 6px;border-radius:10px;background:rgba(170,134,81,.22);font-size:12px;text-align:center}
+.inventory-fields{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font:13px Arial,sans-serif}
+.inventory-fields select,.inventory-fields input{min-height:40px;padding:6px 10px;border:1px solid #cfc6ad;background:#fffdf8;font:14px Arial,sans-serif;color:#203c34}
+.inventory-fields input{flex:1;min-width:160px}
+.inventory-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+.inventory-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;max-height:min(56dvh,560px);overflow:auto;align-content:start}
+.inventory-item{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;min-height:118px;padding:12px 8px 10px;border:1px solid #d9d0b8;background:#fffdf8;color:#203c34;font:600 12px/1.25 Arial,sans-serif;text-align:center;cursor:pointer}
+.inventory-item:hover{border-color:#aa8651}
+.inventory-item[aria-pressed="true"]{outline:3px solid #aa8651;outline-offset:-3px;background:#fbf4e3}
+.inventory-item.stored{opacity:.72;border-style:dashed}
+.inventory-item.held{background:#eef3ee}
+.inventory-icon{font-size:34px;line-height:1}
+.inventory-name{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.inventory-qty{position:absolute;top:6px;right:6px;padding:1px 6px;background:#233e34;color:#f3eee0;font-size:11px;border-radius:9px}
+.inventory-badge{position:absolute;top:5px;left:6px;font-size:15px}
+.inventory-empty{grid-column:1/-1;display:grid;gap:4px;padding:16px;border:1px dashed #cfc6ad;font:14px/1.5 Arial,sans-serif}
+.inventory-detail{border:1px solid #d9d0b8;background:#fffdf8;padding:14px 16px;min-height:220px;font:14px/1.55 Arial,sans-serif}
+.inventory-detail h3{margin:4px 0 8px;font:500 22px/1.2 Georgia,serif}
+.inventory-placeholder{color:#5b645a}
+.inventory-stage{position:relative;height:200px;margin:-4px -6px 10px;background:radial-gradient(circle at 50% 40%,#fbf4e3,#e7dcc2);display:grid;place-items:center;overflow:hidden}
+.inventory-stage canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.inventory-stage-focus{outline:3px solid #aa8651;outline-offset:-3px}
+.inventory-big-icon{font-size:88px;line-height:1}
+.inventory-turn{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+.inventory-turn .tool-button{width:40px;height:40px}
+.inventory-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0 0 10px}
+.inventory-facts dt{font-weight:700;color:#5b4a2a}
+.inventory-facts dd{margin:0}
+.inventory-description{margin:0 0 8px}
+.inventory-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.inventory-actions button{min-height:44px;padding:10px 14px}
+.inventory-status{min-height:1.4em;margin:8px 0 0;color:#233e34;font-weight:600}
+.inventory-dialog.locker-mode .inventory-detail{border-color:#aa8651}
+@media(max-width:760px){.inventory-layout{grid-template-columns:1fr}.inventory-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));max-height:none}.inventory-stage{height:170px}}
+.held-indicator{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:10px;background:#233e34;color:#f3eee0;font:600 12px Arial,sans-serif}
+.held-indicator[hidden]{display:none}
+.room-actions .held-indicator{align-self:center}
+.inventory-dialog .canteen-virtual{color:#5d4b2c;font-size:13px}
+.object-stage{margin:12px 0;height:230px;border:1px solid #e0d6bd}
+.object-stage[hidden]{display:none}
+.object-importance{margin-top:14px}
+.object-record{margin:14px 0;padding:10px 14px;background:#eef1e8;border-left:4px solid #3f6b55}
+.object-record-line{margin:4px 0;font-size:14px;line-height:1.5;color:#203c34}
+.object-record-line .text-button{min-height:36px}
+.masthead nav .nav-link{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;font-size:13px;color:var(--ink);text-decoration:none;white-space:nowrap;font-weight:600}
+.masthead nav .nav-link:hover,.masthead nav .nav-link:focus-visible{text-decoration:underline}
+

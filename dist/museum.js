@@ -23,7 +23,11 @@ import {loadPrefs,savePrefs,normalizePrefs,DEFAULT_PREFS,wantsReducedMotion,effe
 import {createQualityManager,detectCapabilities,normalizeMode,EXPERIENCE_MODES,MODE_LABELS,LEVEL_LABELS} from './quality.js';
 import {createFpsMeter} from './fps.js';
 import {CAMERA_LABELS,nextMode} from './camera-rig.js';
-import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,guideGesture,goToObject,goToGuide,setReducedMotion,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,pauseScene,resumeScene,setJoystick,interact,getVisitorState,lookBy,zoomCamera,setHeldItem,setInputGate,getQualityInfo} from './scene.js';
+import {initializeScene,switchRoom,goTo,goHome,setMovement,isXR,showXRDetail,showXRQuiz,closeXR,enterXR,supportsXR,toggleFullscreen,rotateBust,guideGesture,goToObject,goToGuide,setReducedMotion,resetBust,showXRNarration,applyVisitorAvatar,setCameraMode,getCameraMode,setQuality,pauseScene,resumeScene,setJoystick,interact,getVisitorState,lookBy,zoomCamera,setHeldItem,setInputGate,getQualityInfo,faceLocker,closeLocker,goToLocker} from './scene.js';
+import {createInventoryUI} from './inventory-ui.js';
+import {heldItem,holdItem as holdCollectible,stowItem as stowCollectible} from './collection-store.js';
+import {collectibleById} from './collectibles.js';
+import {STOW_TARGETS} from './held-pose.js';
 import {createSurfaceManager,createNoticeQueue} from './ui-layers.js';
 import {afterDialogClose} from './input.js';
 import {readGamepad,newlyPressed,menuDirection,nextFocusIndex,shouldRepeat} from './gamepad.js';
@@ -347,11 +351,26 @@ const quizUI=createQuizUI({room,find,openDialog,isXR,showXRQuiz,stopNarration:()
  openPanel:id=>{resumeQuizAfterDetail=true;openDetail(id);},
  reviewContent:r=>{$('quiz-dialog').close();$('search').value='';$('room-filter').value=r?String(r):'all';renderCollection();$('collection').scrollIntoView({behavior:reducedMotion?'auto':'smooth'});},
 });
-const canteenUI=createCanteenUI({openDialog,room,toast,onHeld:(id,info)=>setHeldItem(info?.icon||null)});
+const canteenUI=createCanteenUI({openDialog,room,toast,openInventory:()=>inventoryUI.open({category:'alimentos'}),onHeld:async id=>{const r=id?await holdCollectible('food:'+id):await stowCollectible();if(r.ok)await animateHeld(id?r.collection.held:null,{animate:id?'draw':'stow'});}});
+/* ---------------- Inventário Histórico: item na mão, animações e guarda-volumes */
+// Mostra o item atual sem animação (início, troca de sala, nova aparência).
+function showHeld(){const it=heldItem();setHeldItem(it?.shape||null);updateHeldIndicator();}
+function updateHeldIndicator(){const it=heldItem();const t=it?'✋ '+it.name:'';for(const id of ['held-indicator','held-indicator-2d']){const n=$(id);if(n){n.textContent=t;n.hidden=!t;}}}
+/** Anima segurar ('draw') ou guardar ('stow'). Fora da sala 3D, só atualiza o estado e o indicador. Devolve onde o item foi guardado. */
+function animateHeld(id,{animate,target}={}){
+ const it=id?collectibleById(id):null;
+ return new Promise(res=>{let done=false,r=null;const finish=()=>{if(done&&r){updateHeldIndicator();res(STOW_TARGETS[r.target]?.label||'');}};r=setHeldItem(it?.shape||null,{animate:in3D()?animate:null,target,onDone:()=>{done=true;finish();}});finish();});
+}
+const inventoryUI=createInventoryUI({openDialog,toast,level:()=>levelNow(),reducedMotion:()=>reducedMotion,openObject:id=>objectUI.show(id),
+ onHold:async it=>{if(in3D()&&entered)$('inventory-dialog').close();await animateHeld(it.id,{animate:'draw'});toast(in3D()?'Segurando: '+it.name+'.':'Segurando: '+it.name+' (indicado no painel).');},
+ onStow:async it=>{if(in3D()&&entered)$('inventory-dialog').close();const where=await animateHeld(null,{animate:'stow'});return where;},
+ onDeposit:async(it,{wasHeld})=>{if(!wasHeld)return;const near=faceLocker();if(in3D()&&entered&&near)$('inventory-dialog').close();await animateHeld(null,{animate:'stow',target:near?'locker':undefined});},
+ onWithdraw:async()=>{updateHeldIndicator();},
+ onLockerClose:()=>closeLocker()});
 /* ---------------- guias históricos translúcidos: conteúdo em guides.js, painel em guide-ui.js */
 const guideUI=createGuideUI({openDialog,onSpeak:()=>{try{guideGesture();}catch{}},openPanel:id=>openDetail(id),startQuiz:()=>startQuiz('room'),openPassport:()=>explorer.openRanking('passport'),stopOtherAudio:()=>narrator.stop(),onMeet:r=>explorer.award({type:'guide',room:r}),openObjects:r=>objectUI.openRoom(r)});
 /* ---------------- objetos históricos: conteúdo em objects.js, janela em object-ui.js */
-const objectUI=createObjectUI({openDialog,onExamine:id=>explorer.award({type:'object',id}),openPanel:id=>openDetail(id)});
+const objectUI=createObjectUI({openDialog,onExamine:id=>explorer.award({type:'object',id}),openPanel:id=>openDetail(id),openDiary:()=>explorer.openRanking('diary'),openInventory:id=>inventoryUI.open({select:id}),level:()=>levelNow(),reducedMotion:()=>reducedMotion,stopOtherAudio:()=>{narrator.stop();guideUI.stop();},volume:()=>effectiveVolume(prefs)});
 function startQuiz(scope){resumeQuizAfterDetail=false;quizUI.start(scope,activeRoom);}
 function info(title,build){narrator.stop();$('info-title').textContent=title;$('info-content').replaceChildren();build($('info-content'));openDialog($('info-dialog'));}
 function showAbout(){info('O projeto e a equipe',root=>{root.append(el('p','Museu virtual educativo desenvolvido em A-Frame e JavaScript para Projeto Aplicado V — Gestão e Produção, UnDF, 2026.2. Professora Cíntia da Costa Souza.'));const list=el('ul');TEAM.forEach(x=>list.append(el('li',x)));root.append(list,el('h3','Uma experiência em construção'),el('p','O acervo reúne 36 presidentes individuais, incluindo interinos, com corte histórico em 02/11/2026. Juntas e pessoas que não exerceram o cargo aparecem separadamente. Os bustos são estudos originais estilizados e provisórios (processo v2), gerados por geometria a partir de uma revisão visual grosseira das fotografias públicas; não são digitalizações nem reconstruções fiéis. Deodoro e Floriano foram o piloto com revisão mais detalhada.'),el('h3','Áudio e acessibilidade'),el('p','As narrações são dramatizações educativas: 19 gravadas no ElevenLabs com voz sintética e as demais pela síntese de voz do navegador. Não imitam vozes reais. Os roteiros permanecem disponíveis em texto. Todo o acervo pode ser consultado sem caminhar pela sala.'),el('h3','Como visitar'),el('p','WASD ou setas para caminhar, arraste para olhar, Espaço, Enter ou E para interagir com o objeto selecionado e C para trocar a câmera (primeira pessoa, terceira pessoa ou visão elevada). Cada sala tem um totem de quiz perto da entrada. No celular e no tablet, use o joystick e o botão de interação. As salas se ligam por portas e escadas; há elevador acessível e acesso direto pelo menu. WebXR exige equipamento compatível e HTTPS; a validação em headset permanece pendente.'),el('p','Sem servidor configurado, a visita é de convidado: progresso, quiz e aparência ficam apenas neste navegador.'));});}
@@ -380,7 +399,7 @@ function fitMenu(m){m.style.removeProperty('--menu-max');const g=document.queryS
 function setRoomsMenu(open){const m=$('rooms-menu');if(open){ui.open('rooms-menu',{kind:'menu',close:()=>setRoomsMenu(false)});m.replaceChildren();ROOMS.forEach(r=>{const b=el('button',pad2(r.id)+' · '+r.title,'tool-button room-jump');b.type='button';if(r.id===activeRoom)b.setAttribute('aria-current','true');b.onclick=()=>{setRoomsMenu(false);if(r.id!==activeRoom)travel({room:r.id,arrival:'entry',via:'elevator'});};m.append(b);});}else ui.closed('rooms-menu');$('hud-rooms').setAttribute('aria-expanded',String(open));m.classList.toggle('open',open);if(open)fitMenu(m);if(open)m.querySelector('button')?.focus({preventScroll:true});}
 $('hud-rooms').onclick=()=>setRoomsMenu($('hud-rooms').getAttribute('aria-expanded')!=='true');
 $('hud-passport').onclick=()=>explorer.openRanking('passport');$('hud-diary').onclick=()=>explorer.openRanking('diary');$('open-diary').onclick=()=>explorer.openRanking('diary');
-$('hud-inventory').onclick=async()=>{await canteenUI.open(activeRoom);const d=$('canteen-inventory')?.closest('details');if(d){d.open=true;d.querySelector('summary')?.focus({preventScroll:true});}};
+$('hud-inventory').onclick=()=>inventoryUI.open();$('open-inventory').onclick=()=>inventoryUI.open();
 $('open-objects').onclick=()=>objectUI.openRoom(activeRoom);
 /* Modo do HUD: no simplificado (e em telas estreitas) os atalhos secundários vão para o menu "⋯". */
 const narrowHud=matchMedia('(max-width:700px)');
@@ -388,7 +407,7 @@ function applyHudLayout(){const simple=prefs.hud==='simples'||narrowHud.matches,
 narrowHud.addEventListener?.('change',applyHudLayout);
 /* ---------------- configurações: leitura, contraste, movimento, áudio e FPS */
 function applyPrefs(){reducedMotion=wantsReducedMotion(prefs,systemReduced);setReducedMotion(prefs.motion==='sistema'?null:reducedMotion);const root=document.documentElement;root.style.setProperty('--text-scale',String(prefs.textScale));root.classList.toggle('text-large',prefs.textScale>1);root.classList.toggle('high-contrast',prefs.contrast);root.classList.toggle('reduce-motion',reducedMotion);
- const vol=effectiveVolume(prefs);narrator.setVolume(vol);guideUI.setVolume?.(vol);if(prefs.muted){narrator.stop();guideUI.stop();}
+ const vol=effectiveVolume(prefs);narrator.setVolume(vol);guideUI.setVolume?.(vol);objectUI.setVolume?.(vol);if(prefs.muted){narrator.stop();guideUI.stop();objectUI.stop?.();}
  $('narrate-volume').value=String(prefs.volume);$('hud-audio').setAttribute('aria-pressed',String(prefs.muted));$('hud-audio').setAttribute('aria-label',prefs.muted?'Ativar narração':'Silenciar narração');$('hud-audio-icon').textContent=prefs.muted?'🔇':'🔊';
  const cap=$('guide-captions');if(cap&&cap.checked!==prefs.captions){cap.checked=prefs.captions;cap.dispatchEvent(new Event('change'));}$('audio-caption').hidden=!prefs.captions;
  applyHudLayout();setFps(prefs.showFps);}
@@ -459,11 +478,14 @@ async function boot3D(){
  if(!ok){sceneStarting=false;failed('A biblioteca da sala 3D não pôde ser baixada. Verifique a conexão e tente novamente.');return;}
  if(sceneStarted)return;
  initializeScene({
-  ready(){sceneStarting=false;sceneStarted=true;ready=true;clearTimeout(loadTimeout);$('scene-fallback').hidden=true;$('gallery-status').textContent='GALERIA 3D · SALA 01';$('enter-button').disabled=false;$('enter-button').textContent='Entrar no museu →';{const held=loadWallet().held;if(held&&menuItem(held))setHeldItem(menuItem(held).info.icon);}setMovement(false);applyMode(startMode);applyLevel(levelNow());if(!autoRaf)autoRaf=requestAnimationFrame(autoTick);},
+  ready(){sceneStarting=false;sceneStarted=true;ready=true;clearTimeout(loadTimeout);$('scene-fallback').hidden=true;$('gallery-status').textContent='GALERIA 3D · SALA 01';$('enter-button').disabled=false;$('enter-button').textContent='Entrar no museu →';showHeld();setMovement(false);applyMode(startMode);applyLevel(levelNow());if(!autoRaf)autoRaf=requestAnimationFrame(autoTick);},
   error:failed,
   contextLost(){qm.noteContextLost();enter2D('A gráfica 3D perdeu o contexto (placa de vídeo, driver ou economia de energia).');toast('A sala 3D perdeu a conexão com a placa de vídeo. O museu segue no modo 2D acessível — fichas, quizzes e progresso continuam intactos.');},
   contextRestored(){toast('A gráfica 3D voltou a responder. Use “Voltar à sala 3D” no painel do modo 2D para retomar.');},
-  detail:openDetail,quiz:()=>startQuiz('room'),canteen:()=>canteenUI.open(activeRoom),guide:()=>{if(isXR()){toast('A conversa com o guia abre fora da realidade virtual. Saia do modo RV para ler e ouvir o guia.');return;}guideUI.open(activeRoom);},travel,lobby:leaveToLobby,finish:finishTour,
+  detail:openDetail,quiz:()=>startQuiz('room'),canteen:()=>canteenUI.open(activeRoom),guide:()=>{if(isXR()){toast('A conversa com o guia abre fora da realidade virtual. Saia do modo RV para ler e ouvir o guia.');return;}guideUI.open(activeRoom);},
+  // Vitrines: scene.js chama callbacks.object(id) por Espaço, Enter, E, clique, toque, HUD e controle.
+  object:id=>{if(isXR()){toast('A ficha do objeto abre fora da realidade virtual. Saia do modo RV para ler a ficha.');return;}narrator.stop();objectUI.show(id);},
+  locker:()=>{if(isXR()){toast('O guarda-volumes abre fora da realidade virtual.');return;}narrator.stop();inventoryUI.open({mode:'locker'});},travel,lobby:leaveToLobby,finish:finishTour,
   nextMembers:id=>room(id)?members(id):[],
   narrate:p=>{current=find(p.id);narrator.load(current.narration,recordings[current.id]);narrator.play();},
   location:p=>{if(p&&p.zone){renderRoute(p.zone);return;}$('current-location').textContent=p?.name||room(activeRoom).title;},
@@ -553,3 +575,8 @@ function pollGamepad(){
  }
 }
 window.addEventListener('gamepadconnected',()=>{if(!gpTimer){gpLast=performance.now();gpTimer=setInterval(pollGamepad,33);}});
+/* ---------------- links de outras páginas (ex.: História da Presidência): ?sala=N abre a sala; ?ficha=id abre a ficha */
+{const q=new URLSearchParams(location.search),sala=Number(q.get('sala')),ficha=q.get('ficha');
+ if(room(sala))changeRoom(sala);
+ if(ficha&&CATALOG.some(p=>p.id===ficha))openDetail(ficha);
+ else if(room(sala))requestAnimationFrame(()=>document.querySelector('.museum-layout')?.scrollIntoView({block:'start'}));}

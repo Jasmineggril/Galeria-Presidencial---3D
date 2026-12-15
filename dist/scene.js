@@ -16,6 +16,9 @@ import {buildGuideModel} from './guide-model.js';
 import {guideByRoom} from './guides.js';
 import {buildObjectModel} from './object-model.js';
 import {objectById, OBJECT_KINDS, OBJECT_REACH} from './objects.js';
+import {buildHeldModel} from './held-models.js';
+import {HOLD_SHAPES} from './collectibles.js';
+import {stowTarget, actionDuration, STOW_TARGETS} from './held-pose.js';
 
 const INK = '#193f36', PAPER = '#f3eee0', BRASS = '#b08d57', STONE = '#e6dcc6';
 const ROOM_NAMES = ['República da Espada', 'República Oligárquica', 'Era Vargas e transição', 'República de 1946', 'Ditadura militar', 'Nova República'];
@@ -40,7 +43,7 @@ const state = {
   pos: {x: 0, y: 0, z: 4}, visY: 0, vel: {x: 0, z: 0}, heading: 0, yaw: 0,
   pitch: {...DEFAULT_PITCH}, zoom: {...DEFAULT_ZOOM}, mode: 'third',
   open: new Set(), path: null, seated: null, enabled: false, near: null, nearKey: '', zone: 'hall',
-  cam: null, doorLeaves: new Map(), stationRings: [], quizRing: null, canteenRing: null, guideRing: null, guideModel: null, objectRings: new Map(), heldIcon: null, heldMesh: null, benchSeats: [], doorHits: new Map(), lights: [], lastProbe: 0, lastLight: 0, selectedBust: null, prepared: false
+  cam: null, doorLeaves: new Map(), stationRings: [], quizRing: null, canteenRing: null, guideRing: null, guideModel: null, objectRings: new Map(), heldIcon: null, benchSeats: [], doorHits: new Map(), lights: [], lastProbe: 0, lastLight: 0, selectedBust: null, prepared: false
 };
 const $ = id => document.getElementById(id);
 const deg = d => d * Math.PI / 180;
@@ -83,6 +86,7 @@ function setHighlight(near, on) {
   else if (near.type === 'canteen') state.canteenRing?.setAttribute('visible', on);
   else if (near.type === 'guide') state.guideRing?.setAttribute('visible', on);
   else if (near.type === 'object') state.objectRings.get(near.id)?.setAttribute('visible', on);
+  else if (near.type === 'locker') state.lockerRing?.setAttribute('visible', on);
   else if (near.type === 'bench') state.benchSeats[near.index]?.setAttribute('material', 'emissive', on ? '#6b5226' : '#000000');
   else if (near.id) state.doorHits.get(near.id)?.setAttribute('material', 'opacity', on ? 0.14 : 0);
 }
@@ -238,6 +242,7 @@ function buildRoom() {
   buildGuide(L.guide, style);
   // Vitrines com objetos históricos recriados.
   for (const o of L.objects || []) buildObject(o, style);
+  buildLocker(L.locker, style);
   // Passagens com identidade de cada era.
   buildPassageSigns(L, style, signs);
   // Portas.
@@ -347,6 +352,65 @@ function clickCanteen(c) {
   callbacks.notice?.('Aproxime-se do balcão para ver o cardápio da época.');
 }
 function openCanteen() { state.path = null; state.vel = {x: 0, z: 0}; callbacks.canteen?.(); }
+
+/* ------------------------------------------------------------------ guarda-volumes */
+/** Armário de madeira com seis compartimentos numerados; um deles abre ao usar. */
+function buildLocker(l, style) {
+  state.lockerDoor = null; state.lockerRing = null;
+  if (!l) return;
+  const g = entity('a-entity', {id: 'locker-station', position: `${l.x} 0 ${l.z}`, rotation: '0 180 0', class: 'gp-interactive'}, exhibition);
+  // Depois do giro de 180°, a frente do armário fica em -z (voltada para a sala) e +x local aponta para -x do mundo.
+  const H = 1.86, W = l.width, D = l.depth, wood = '#6b4b2e';
+  box(g, [0, H / 2, 0], [W, H, D], wood, {rough: 0.75});
+  box(g, [0, H + 0.03, 0], [W + 0.08, 0.06, D + 0.06], style.accent, {metal: 0.6, rough: 0.35});
+  box(g, [0, 0.04, 0], [W + 0.04, 0.08, D + 0.04], '#3d2a19', {rough: 0.8});
+  const cols = 3, rows = 2, cw = (W - 0.16) / cols, ch = (H - 0.3) / rows;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const n = r * cols + c + 1, x = -W / 2 + 0.08 + cw * (c + 0.5), y = 0.18 + ch * (rows - r - 0.5);
+    // Porta com dobradiça à esquerda de quem olha; abre a do compartimento 02, que fica
+    // bem diante da mão direita do visitante parado no ponto do guarda-volumes.
+    const hinge = entity('a-entity', {position: `${x - cw / 2 + 0.02} ${y} ${D / 2 + 0.012}`}, g);
+    box(hinge, [cw / 2 - 0.02, 0, 0], [cw - 0.04, ch - 0.06, 0.03], '#7d5a3a', {rough: 0.65});
+    box(hinge, [cw - 0.1, 0, 0.025], [0.025, 0.1, 0.02], style.accent, {metal: 0.7, rough: 0.3});
+    const tag = textTexture([{text: String(n).padStart(2, '0'), size: 70, bold: true, color: '#f3eee0'}], {w: 160, h: 110, pad: 8, bg: INK, border: style.accent, align: 'center'});
+    plane(hinge, {position: `${cw / 2 - 0.02} ${ch / 2 - 0.13} 0.017`, width: 0.13, height: 0.09, src: tag, material: 'shader: flat; side: front'});
+    if (n === 2) state.lockerDoor = {hinge, value: 0, target: 0};
+  }
+  const sign = textTexture([
+    {text: 'GUARDA-VOLUMES', size: 54, bold: true, color: '#d7c493', gap: 8},
+    {text: 'Deixe ou retire itens do inventário', size: 32, color: '#f3eee0'}
+  ], {w: 1000, h: 200, pad: 26, bg: INK, border: style.accent, align: 'center'});
+  const label = plane(g, {position: `0 ${H + 0.32} ${D / 2 + 0.01}`, width: 1.7, height: 0.34, src: sign, material: 'shader: flat; side: front', class: 'gp-interactive'});
+  const ring = entity('a-ring', {position: `${l.x} .02 ${l.z - D / 2 - 0.75}`, rotation: '-90 0 0', 'radius-inner': 0.6, 'radius-outer': 0.68, material: `shader: flat; color: ${style.accent}; side: double`, visible: false}, exhibition);
+  state.lockerRing = ring;
+  for (const el of [g, label]) { onSelect(el, () => clickLocker(l)); hoverHighlight(el, {type: 'locker'}); }
+}
+function clickLocker(l) {
+  if (!state.enabled) return;
+  const dx = Math.max(0, Math.abs(state.pos.x - l.x) - l.width / 2), dz = Math.max(0, Math.abs(state.pos.z - l.z) - l.depth / 2);
+  if (Math.hypot(dx, dz) < 2.2 && Math.abs(state.pos.y) < 0.5) { openLocker(); return; }
+  if (state.mode === 'iso') { walkTo({x: l.x, z: l.z - l.depth / 2 - 0.75}, openLocker); return; }
+  callbacks.notice?.('Aproxime-se do guarda-volumes, ao lado da porta de entrada.');
+}
+function openLocker() {
+  state.path = null; state.vel = {x: 0, z: 0};
+  if (state.lockerDoor) state.lockerDoor.target = 1;
+  callbacks.locker?.();
+}
+/** Fecha o compartimento (ao sair da janela do guarda-volumes). */
+export function closeLocker() { if (state.lockerDoor) state.lockerDoor.target = 0; }
+/** Vira o personagem para o guarda-volumes, para a animação de guardar ou retirar. */
+export function faceLocker() {
+  const l = layout?.locker; if (!l || !avatar) return false;
+  state.heading = headingFor(l.x - state.pos.x, l.z - state.pos.z);
+  return Math.hypot(l.x - state.pos.x, l.z - state.pos.z) < 2.6;
+}
+/** Leva o visitante até a frente do guarda-volumes. */
+export function goToLocker() {
+  const l = layout?.locker; if (!l) return false; closeXR();
+  placeVisitor({x: l.x, z: l.z - l.depth / 2 - 0.75, yaw: 180});
+  return true;
+}
 
 /* ------------------------------------------------------------------ guia histórico */
 /** Guia histórico: figura translúcida com placa de identificação acima da cabeça. */
@@ -516,7 +580,7 @@ function buildVisitor() {
   if (avatar) { visitorEl.removeObject3D('mesh'); avatar.dispose(); }
   avatar = buildAvatar(THREE, avatarData || {});
   visitorEl.setObject3D('mesh', avatar.group);
-  state.heldMesh = null; attachHeld();
+  attachHeld();
   if (!nameTag) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 128;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
@@ -580,6 +644,9 @@ function tickVisitor(t, dt) {
   // O grupo da entidade aponta +z para o alvo; a câmera olha para -z, por isso mira o ponto espelhado.
   const cam = cameraEl.object3D, P = state.cam.p, T = state.cam.t; cam.position.set(P.x, P.y, P.z); cam.lookAt(2 * P.x - T.x, 2 * P.y - T.y, 2 * P.z - T.z);
   visitorEl.object3D.visible = !pose.hideAvatar;
+  if (fpModel) fpModel.group.visible = !!pose.hideAvatar && !!avatar?.holding;
+  // Porta do compartimento do guarda-volumes.
+  const ld = state.lockerDoor; if (ld && ld.value !== ld.target) { ld.value = reducedMotion ? ld.target : ld.value + Math.sign(ld.target - ld.value) * Math.min(Math.abs(ld.target - ld.value), dt * 3); ld.hinge.object3D.rotation.y = -deg(105) * ld.value; }
   // Portas animadas.
   for (const [, leaf] of state.doorLeaves) { if (leaf.value !== leaf.target) { leaf.value = reducedMotion ? leaf.target : leaf.value + Math.sign(leaf.target - leaf.value) * Math.min(Math.abs(leaf.target - leaf.value), dt * 2.4); leaf.hinge.object3D.rotation.y = -deg(100) * leaf.value; } }
   // Proximidade (com folga de tempo para não pesar).
@@ -620,6 +687,7 @@ function promptFor(near) {
   if (near.type === 'station') { const p = members[near.index]; return {text: p.name + ' · ' + p.years, action: 'Conhecer presidente'}; }
   if (near.type === 'quiz') return {text: 'Quiz desta sala · ' + (roomInfo?.name || '') + ' · ' + (roomInfo?.years || ''), action: 'Iniciar quiz'};
   if (near.type === 'object') { const o = objectById(near.id); return {text: (o ? o.title : 'Objeto') + ' · recriação ilustrativa', action: 'Examinar objeto'}; }
+  if (near.type === 'locker') return {text: 'Guarda-volumes do museu · deixe ou retire itens do inventário', action: 'Abrir compartimento'};
   if (near.type === 'guide') { const g = guideByRoom(layout.roomId); return {text: (g ? g.short : 'Guia') + ' · guia histórico da sala (personagem educativa)', action: 'Conversar com o guia'}; }
   if (near.type === 'canteen') { const p = periodByRoom(layout.roomId), c = currencyById(p?.currency); return {text: 'Cantina da época · ' + (p?.refLabel || '') + ' · ' + (c ? c.name + ' (' + c.symbol + ')' : ''), action: 'Ver cardápio da época'}; }
   const door = layout.doors.find(d => d.id === near.id);
@@ -695,6 +763,7 @@ export function interact() {
   if (near.type === 'canteen') { openCanteen(); return true; }
   if (near.type === 'guide') { openGuide(); return true; }
   if (near.type === 'object') { openObject(near.id); return true; }
+  if (near.type === 'locker') { openLocker(); return true; }
   activateDoor(layout.doors.find(d => d.id === near.id)); return true;
 }
 
@@ -925,20 +994,58 @@ export function lookBy(dx, dy, dt) {
 }
 export function zoomCamera(delta) { zoomBy(delta); }
 export function getVisitorState() { return {pos: {...state.pos}, heading: state.heading, yaw: state.yaw, mode: state.mode, open: [...state.open], zone: state.zone, seated: state.seated ? state.seated.index : null, near: state.near ? {...state.near} : null, held: state.heldIcon, room: layout?.roomId, path: state.path ? state.path.length : 0}; }
-const HELD_COLORS = {cup: '#efe4cc', glass: '#c98f3d', bottle: '#8e5b2e', bowl: '#4b1f45', sweet: '#d9b86c', block: '#a8323a', icecream: '#f2c9c0', pudding: '#e8c27a'};
+/* ------------------------------------------------------------------ item na mão */
+// O item fica na mão direita do avatar (avatar-model.js) e, em primeira pessoa,
+// uma cópia aparece no canto da visão. Formas e pegadas: collectibles.js / held-pose.js.
+let heldModel = null, fpModel = null;
+function disposeHeld() {
+  if (heldModel) { avatar?.setHeldObject(null); heldModel.dispose(); heldModel = null; }
+  if (fpModel) { fpModel.group.parent?.remove(fpModel.group); fpModel.dispose(); fpModel = null; }
+}
 function attachHeld() {
   if (!avatar) return;
   const T = window.AFRAME.THREE;
-  if (state.heldMesh) { avatar.group.remove(state.heldMesh); state.heldMesh.geometry.dispose(); state.heldMesh.material.dispose(); state.heldMesh = null; }
-  if (!state.heldIcon) return;
-  const tall = ['glass', 'bottle', 'cup'].includes(state.heldIcon);
-  const geo = tall ? new T.CylinderGeometry(0.045, 0.04, state.heldIcon === 'bottle' ? 0.2 : 0.11, 14) : new T.CylinderGeometry(0.07, 0.06, 0.05, 14);
-  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({color: HELD_COLORS[state.heldIcon] || '#efe4cc', roughness: 0.6}));
-  mesh.position.set(0.3, 0.98, -0.2); mesh.name = 'held-item';
-  avatar.group.add(mesh); state.heldMesh = mesh;
+  disposeHeld();
+  const shape = state.heldIcon; if (!shape || !HOLD_SHAPES[shape]) return;
+  heldModel = buildHeldModel(T, shape, {detail: quality === 'alta' ? 1 : 0});
+  avatar.setHeldObject(heldModel.group, HOLD_SHAPES[shape].grip);
+  fpModel = buildHeldModel(T, shape, {detail: 0});
+  // Primeira pessoa: canto inferior direito, inclinado para o visitante.
+  fpModel.group.position.set(0.2, -0.24, -0.5); fpModel.group.rotation.set(0.55, -0.35, 0); fpModel.group.visible = false;
+  cameraEl?.object3D.add(fpModel.group);
 }
-/** Item comprado que o personagem segura (ícone do produto) ou nada. */
-export function setHeldItem(iconKind) { state.heldIcon = iconKind || null; attachHeld(); }
+function actionTiming() { return actionDuration({reducedMotion, quality}); }
+/**
+ * Item que o personagem segura (forma de collectibles.js) ou nada.
+ * animate: 'draw' (tira da bolsa), 'stow' (guarda) ou nenhum. onDone é chamado
+ * quando a animação termina (na hora, com movimento reduzido).
+ */
+export function setHeldItem(shape, {animate = null, onDone, target: where = null} = {}) {
+  const next = shape && HOLD_SHAPES[shape] ? shape : null;
+  const target = where && STOW_TARGETS[where] ? where : stowTarget(avatarData);
+  if (!avatar || !scene?.hasLoaded) { state.heldIcon = next; onDone?.(); return {animated: false, target}; }
+  const duration = actionTiming();
+  state.actionTarget = target;
+  if (!next) {
+    if (!state.heldIcon) { onDone?.(); return {animated: false, target}; }
+    if (animate === 'stow' && duration > 0) {
+      avatar.play('stow', {target, duration, onHide: () => { if (fpModel) fpModel.group.visible = false; }, onDone: () => { state.heldIcon = null; disposeHeld(); onDone?.(); }});
+      return {animated: true, target, duration};
+    }
+    state.heldIcon = null; disposeHeld(); onDone?.(); return {animated: false, target};
+  }
+  state.heldIcon = next; attachHeld();
+  if (animate === 'draw' && duration > 0) { avatar.play('draw', {target, duration, grip: HOLD_SHAPES[next].grip, onDone}); return {animated: true, target, duration}; }
+  onDone?.(); return {animated: false, target};
+}
+/** Diagnóstico para testes de navegador: onde está o item em relação ao corpo e à mão. */
+export function heldItemDebug() {
+  if (!avatar || !heldModel) return {held: state.heldIcon, attached: false};
+  const T = window.AFRAME.THREE, v = new T.Vector3(), h = new T.Vector3();
+  heldModel.group.getWorldPosition(v); avatar.hand.getWorldPosition(h);
+  const local = visitorEl.object3D.worldToLocal(v.clone()), handLocal = visitorEl.object3D.worldToLocal(h.clone());
+  return {held: state.heldIcon, attached: true, visible: avatar.holding, acting: avatar.acting, grip: avatar.grip, item: local, hand: handLocal, distance: v.distanceTo(h), firstPerson: !!fpModel?.group.visible, target: state.actionTarget || stowTarget(avatarData), targetLabel: STOW_TARGETS[state.actionTarget || stowTarget(avatarData)].label};
+}
 export function applyVisitorAvatar(data) { avatarData = data; if (scene?.hasLoaded && visitorEl) buildVisitor(); }
 export function setMovement(enabled) { state.enabled = !!enabled && currentMode !== 'vr'; input.setEnabled(state.enabled); if (!state.enabled) { state.vel = {x: 0, z: 0}; state.path = null; } }
 export function isXR() { return !!scene?.is('vr-mode'); }

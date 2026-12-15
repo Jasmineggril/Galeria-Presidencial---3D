@@ -9,7 +9,7 @@ import {OBJECT_KINDS} from './objects.js';
 
 export const VITRINE = Object.freeze({width: 0.7, depth: 0.7, height: 0.95, glass: 0.42});
 
-/** Monta a vitrine. Devolve {group, dispose, meshes}. */
+/** Monta a vitrine. Devolve {group, piece, dispose, meshes}; `piece` é só o objeto, sem pedestal nem redoma. */
 export function buildObjectModel(THREE, obj, {accent = '#b08d57'} = {}) {
   const materials = new Map(), geometries = [];
   const mat = (color, {rough = 0.7, metal = 0, opacity = 1, emissive = null} = {}) => {
@@ -95,7 +95,7 @@ export function buildObjectModel(THREE, obj, {accent = '#b08d57'} = {}) {
   }
 
   return {
-    group, meshes: () => meshes,
+    group, piece: stand, meshes: () => meshes,
     dispose() { for (const g of geometries) g.dispose(); for (const m of materials.values()) m.dispose(); }
   };
 }

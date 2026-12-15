@@ -9,7 +9,7 @@ Explore seis salas históricas, conheça os presidentes por meio de bustos tridi
 
 > Projeto acadêmico em desenvolvimento. Os bustos são representações estilizadas e provisórias, sem fidelidade facial garantida.
 
-Versão do pacote: 0.16.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
+Versão do pacote: 0.17.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
 
 ## 🎯 Objetivo
 
@@ -241,6 +241,17 @@ A publicação estática do frontend não ativa automaticamente esses serviços.
 - **HUD**: salas, passaporte, visitas, diário, inventário, ranking, áudio, configurações e ajuda, em modo completo ou simplificado.
 - **Configurações**: tamanho do texto, contraste reforçado, movimento, transição curta ou completa (com "Pular transição"), áudio, legendas e medidor de FPS.
 - Detalhes, medições e limitações em [docs/evolucao-0.16-2026-12.md](docs/evolucao-0.16-2026-12.md).
+
+### Inventário, guarda-volumes, fichas ampliadas e página de história (0.17.0)
+
+- **Correção:** as fichas dos objetos históricos voltaram a abrir na sala 3D por Espaço, Enter, E, botão de interação, toque, clique e controle (o museu não repassava o callback da cena). Um teste impede que isso se repita.
+- **Inventário Histórico Interativo** (🎒 no HUD, na descrição da sala e na cantina): alimentos e bebidas, objetos, documentos e reproduções, moedas, lembranças, conquistas e itens equipados, com filtros por categoria, sala e nome, prévia 3D girável e as ações Examinar, Segurar e Guardar. Os itens vêm do que o visitante já conquistou (cantina, objetos examinados, guias, quizzes, missões, conquistas); repetir uma ação não duplica recompensas. As peças originais ficam nas vitrines: o visitante recebe reproduções digitais.
+- **Segurar e guardar** com animação do braço, item na mão em terceira e primeira pessoa, destino bolso ou mochila; mais curta no Leve 3D, sem animação com movimento reduzido, indicador de texto no 2D.
+- **Guarda-volumes** na entrada da Sala 01: deixar e retirar itens, com animação até o compartimento e quantidades conservadas.
+- **Ficha do objeto ampliada:** peça em 3D para girar, "Por que importa" (leitura do museu, rotulada), narração pela voz do navegador e registro no diário e no inventário.
+- **[História da Presidência do Brasil](dist/historia.html):** seis períodos, linha do tempo, 36 presidentes com retrato e crédito, busca, filtro, links para as salas e fichas, narração e referências. Funciona sem WebGL.
+- **ElevenLabs:** pendente. A chave cadastrada no ambiente não tem permissão de leitura de créditos, vozes nem síntese; nenhum áudio foi gerado e nenhum é anunciado como disponível.
+- Arquitetura, verificação, limitações e autoavaliação em [docs/interatividade-acervo-2026-12.md](docs/interatividade-acervo-2026-12.md).
 
 ## 🗺️ Salas históricas
 
@@ -506,6 +517,12 @@ Esses recursos não equivalem a uma certificação de conformidade. A acessibili
 | `dist/wallet.js` | Regras da carteira: recompensas, compras, inventário e formatação exata |
 | `dist/wallet-store.js` | Armazenamento da carteira (neste dispositivo ou no servidor) |
 | `dist/canteen-ui.js` | Interface da cantina |
+| `dist/collectibles.js` | Regras do inventário: itens, posse derivada, segurar, guardar, guarda-volumes |
+| `dist/collection-store.js` | Armazenamento do item na mão e do guarda-volumes |
+| `dist/inventory-ui.js` | Interface do inventário e do guarda-volumes |
+| `dist/held-pose.js`, `dist/held-models.js` | Poses da mão e modelos dos itens seguráveis |
+| `dist/model-preview.js` | Prévia 3D girável (inventário e ficha do objeto) |
+| `dist/historia.html`, `dist/historia.js`, `dist/presidency-history.js` | Página "História da Presidência do Brasil" |
 | `dist/scene.js` | Construção e interação da cena |
 | `dist/world.js` | Planta, colisões, escadas, caminhos e alvo selecionado |
 | `dist/camera-rig.js` | Modos e limites das câmeras |
@@ -546,8 +563,11 @@ Executar os testes de integração do backend:
 node --test tests/backend.integration.test.js
 ```
 
-Na última execução, em 12/12/2026, `npm run check` passou os **191 testes** (18 deles de integração do backend), e `python -m unittest tests/eleven_alignment_test.py tests/qr_decode_test.py` passou os 5 testes em Python. A cobertura inclui:
+Na última execução, em 15/12/2026, `npm run check` passou os **233 testes** (18 deles de integração do backend). Em 12/12/2026, `python -m unittest tests/eleven_alignment_test.py tests/qr_decode_test.py` passou os 5 testes em Python. A cobertura inclui:
 - catálogo, narração, modelos, movimento, câmeras, avatar e backend;
+- inventário: itens sem duplicação, segurar e guardar, conservação no guarda-volumes, estado corrigido, posição da mão e animações por modo;
+- callbacks da cena fornecidos pelo museu (fichas dos objetos);
+- página de história: períodos, 36 presidentes com crédito, trechos com base, busca, filtro e acessibilidade;
 - quizzes: estrutura das 60 questões, apoio nas fichas, sorteio, embaralhamento e pontuação;
 - interação: teclas, alcance, campos de texto e trava contra acionamento duplo;
 - janelas: posição, tamanho em telas grandes, cabeçalho com botão de fechar, rodapé fixo e avisos acima das janelas;
@@ -604,7 +624,8 @@ A licença de uma biblioteca ou imagem não deve ser interpretada como licença 
 
 - Bustos estilizados e provisórios.
 - Revisão individual de parte dos rostos pendente.
-- Narração ElevenLabs ainda não cobre todos os presidentes.
+- Narração ElevenLabs ainda não cobre todos os presidentes; a geração está bloqueada pelas permissões da chave (ver docs/interatividade-acervo-2026-12.md).
+- Animações de segurar e guardar verificadas com renderização por software; faltam celulares, controle e headset físicos.
 - Sem sincronização labial precisa de fonemas.
 - Preços das cantinas ilustrativos e fontes dos alimentos com leitura completa pendente.
 - Questões do quiz e textos das passagens dependem das fichas e ainda precisam de revisão acadêmica.
@@ -619,7 +640,8 @@ A licença de uma biblioteca ou imagem não deve ser interpretada como licença 
 - Revisão documental das fontes das cantinas e busca de preços históricos em anúncios da época.
 - Revisão acadêmica das 60 questões e dos textos de transição.
 - Melhoria da semelhança e dos materiais dos bustos.
-- Conclusão das narrações.
+- Conclusão das narrações (17 presidentes, objetos, guias e períodos), após liberar as permissões da chave ElevenLabs.
+- Curiosidades verificáveis nas fichas dos objetos e novas fontes (TSE, IBGE, Câmara, Senado, Hemeroteca, FGV CPDOC) na página de história.
 - Backend persistente de produção.
 - Recuperação de senha por e-mail.
 - Avaliação com visitantes e dispositivos físicos.
