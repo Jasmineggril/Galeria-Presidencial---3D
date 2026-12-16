@@ -24,14 +24,17 @@ export const OBJECT_KINDS = Object.freeze({
   cedula: {label: 'Cédula eleitoral', shape: 'ballot'},
   maquina: {label: 'Máquina de escrever', shape: 'typewriter'},
   dinheiro: {label: 'Cédula de dinheiro', shape: 'banknote'},
-  planta: {label: 'Planta de arquitetura', shape: 'blueprint'}
+  planta: {label: 'Planta de arquitetura', shape: 'blueprint'},
+  carta: {label: 'Carta', shape: 'letter'}
 });
 
 /** Onde ficam as vitrines: junto às paredes, entre a primeira e a segunda fileira de bustos. */
 export const OBJECT_SPOTS = Object.freeze([
   // `facing` em graus, na convenção dos modelos (frente em -z): -90 volta a vitrine para +x.
   {slot: 0, x: -7.2, z: -2.7, radius: 0.45, facing: -90},
-  {slot: 1, x: 7.2, z: -2.7, radius: 0.45, facing: 90}
+  {slot: 1, x: 7.2, z: -2.7, radius: 0.45, facing: 90},
+  // v0.18: terceira vitrine (só nas salas que têm um terceiro objeto), na parede esquerda, depois da 1ª fileira.
+  {slot: 2, x: -7.2, z: 1.0, radius: 0.45, facing: -90}
 ]);
 /** Distância (da borda da vitrine) para examinar o objeto. */
 export const OBJECT_REACH = 1.4;
@@ -95,6 +98,20 @@ export const OBJECTS = [
     ],
     question: 'Que relação havia entre a escola e a participação política na Primeira República?',
     sources: ['c1891'], panels: ['nilo']
+  },
+  {
+    id: 'cartas-falsas-1922', room: 2, slot: 2, kind: 'carta',
+    title: 'Cartas falsas na campanha de Artur Bernardes',
+    date: 'Campanha que levou ao governo de 1922–1926',
+    look: 'Envelope lacrado, sem nome nem texto: o museu não reproduz o conteúdo das cartas.',
+    text: [
+      F('A eleição de Artur Bernardes ocorreu em meio a conflitos com setores militares e a uma campanha marcada por acusações e cartas falsas.', P('bernardes', 'Minha eleição ocorreu em meio a conflitos com setores militares e a uma campanha marcada por acusações e cartas falsas')),
+      F('Durante o mandato houve levantes tenentistas, como a revolta de 1924, e grande parte do governo transcorreu sob estado de sítio, com restrições a direitos.', P('bernardes', 'enfrentei levantes tenentistas, incluindo a revolta de 1924'), P('bernardes', 'Grande parte do governo transcorreu sob estado de sítio, com restrições a direitos')),
+      S('Um documento falso atribuído a alguém pode mudar o rumo de uma disputa. Por isso, conferir quem escreveu, quando e onde um documento apareceu é parte do trabalho de quem estuda história.', P('bernardes', 'cartas falsas')),
+      M('O envelope é uma recriação vazia: o museu não copia as cartas para não repetir um texto falso nem inventar palavras.')
+    ],
+    question: 'Se uma carta atribuída a um candidato aparecesse hoje, que pistas você procuraria para saber se ela é verdadeira?',
+    sources: [], panels: ['bernardes']
   },
   {
     id: 'cedula-1932', room: 3, slot: 0, kind: 'cedula',
@@ -247,5 +264,6 @@ export const OBJECT_IMPORTANCE = Object.freeze({
   'maquina-redacao': 'Mostra o efeito concreto do AI-5 no cotidiano: com mais censura, a informação que chegava ao público passava a ser controlada. A folha em branco convida a pensar no que deixou de ser publicado.',
   'lei-anistia': 'Reúne três momentos da transição democrática: a anistia, a campanha pelas eleições diretas e, anos depois, a investigação das violações de direitos humanos pela Comissão Nacional da Verdade.',
   'constituicao-1988': 'É a Constituição em vigor: ampliou quem pode votar, tratou o racismo como crime e organiza as regras da Presidência até hoje. Comparar com 1891 mostra o caminho percorrido.',
+  'cartas-falsas-1922': 'Mostra que as disputas pela Presidência também se travavam com documentos e acusações, e que a autenticidade de uma fonte precisa ser conferida. É uma habilidade central para estudar história e para ler notícias hoje.',
   'cedula-real': 'Mostra como a economia e a política se cruzam: a estabilidade da moeda mudou o cotidiano e influenciou o cenário político, junto com a possibilidade de reeleição.'
 });

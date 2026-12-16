@@ -82,6 +82,11 @@ export function buildObjectModel(THREE, obj, {accent = '#b08d57'} = {}) {
     add(stand, box(0.4, 0.2, 0.004), mat('#b9d3c2', {rough: 0.85}), [0, 0, 0]);
     add(stand, box(0.36, 0.16, 0.002), mat('#7fa58e', {rough: 0.85}), [0, 0, 0.003]);
     add(stand, cyl(0.045, 0.004, 20), mat('#e8efe9'), [0.1, 0, 0.006], [Math.PI / 2, 0, 0]);
+  } else if (shape === 'letter') {
+    // Envelope fechado com aba e lacre, sem texto.
+    add(stand, box(0.36, 0.22, 0.008), mat('#e9dcc0', {rough: 0.9}), [0, 0, 0]);
+    for (const s of [-1, 1]) add(stand, box(0.21, 0.004, 0.004), mat('#b9a77f'), [s * 0.085, 0.05, 0.006], [0, 0, s * -0.55]);
+    add(stand, cyl(0.026, 0.006, 16), mat('#8a2b22', {rough: 0.5}), [0, -0.005, 0.008], [Math.PI / 2, 0, 0]);
   } else if (shape === 'typewriter') {
     stand.rotation.x = 0; stand.position.y = H + 0.02;
     const metal = mat('#262a2c', {rough: 0.4, metal: 0.6});

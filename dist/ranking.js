@@ -246,7 +246,7 @@ export const ACHIEVEMENTS = Object.freeze([
   {id: 'todas-missoes', icon: '🏅', title: 'Missões da República', description: 'Conclua as seis missões históricas.', test: s => ROOM_IDS.every(r => s.awards['mission:sala-' + r])},
   {id: 'percurso-completo', icon: '🧭', title: 'Percurso completo', description: 'Visite as seis salas conhecendo presidentes em cada uma.', test: s => !!s.awards['tour:seis-salas']},
   {id: 'revisao-geral', icon: '⭐', title: 'Revisão de mestre', description: 'Alcance 80% na revisão geral.', test: s => (s.quizzes.geral?.best || 0) >= MASTERY},
-  {id: 'olhar-atento', icon: '🔍', title: 'Olhar atento', description: 'Examine os 12 objetos históricos das salas.', test: s => OBJECTS.every(o => s.objects[o.id])},
+  {id: 'olhar-atento', icon: '🔍', title: 'Olhar atento', description: 'Examine os ' + OBJECTS.length + ' objetos históricos das salas.', test: s => OBJECTS.every(o => s.objects[o.id])},
   {id: 'conversas', icon: '💬', title: 'Seis conversas', description: 'Converse com os guias das seis salas.', test: s => ROOM_IDS.every(r => s.guides[r])},
   {id: 'investigador', icon: '🗂️', title: 'Investigador da República', description: 'Conclua as seis missões de investigação.', test: s => INVESTIGATIONS.every(m => s.awards['investigation:' + m.id])}
 ]);

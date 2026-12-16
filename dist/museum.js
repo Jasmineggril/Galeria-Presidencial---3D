@@ -190,8 +190,8 @@ async function travel({room:to,arrival,via}){
  if(travelling||!room(to))return;travelling=true;narrator.stop();setMovement(false);setJoystick(0,0);
  const r=room(to),veil=$('transition-veil');
  $('veil-kind').textContent=via==='elevator'?'ELEVADOR ACESSÍVEL':via==='stairs-up'?'SUBINDO A ESCADA':'DESCENDO PARA O PRÓXIMO NÍVEL';
- $('veil-title').textContent='Sala '+pad2(to)+' · '+periodByRoom(to).numeral+' · '+r.title;$('veil-note').textContent=r.years+' · carregando a sala…';
- {const from=room(activeRoom);$('veil-transition').textContent=from&&from.id!==to?(to>from.id?'Você está saindo de '+from.title+' e entrando em '+r.title+'. ':'Você está saindo de '+from.title+' e voltando a '+r.title+'. ')+transitionText(from.id,to):'';}
+ $('veil-title').textContent='Sala '+pad2(to)+' · '+periodByRoom(to).numeral+' · '+r.title;veil.dataset.era=String(to);$('veil-motif').textContent='Ambientação do museu: '+periodByRoom(to).motif.toLowerCase();$('veil-note').textContent=r.years+' · carregando a sala…';
+ {const from=room(activeRoom);$('veil-transition').textContent=from&&from.id!==to?(to>from.id?'Você está saindo de '+from.title+' e entrando em '+r.title+'. ':'Você está saindo de '+from.title+' e voltando a '+r.title+'. ')+transitionText(from.id,to):r.description;}
  // Cartão da época: tempo de leitura conforme as configurações; "Pular transição", Enter ou Esc encerram antes.
  const timing=transitionTiming(prefs,reducedMotion);
  veil.hidden=false;veil.classList.remove('out');veil.classList.toggle('instant',reducedMotion);

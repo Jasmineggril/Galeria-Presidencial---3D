@@ -811,3 +811,20 @@ html.reduce-motion *{animation:none!important;transition:none!important;scroll-b
 .room-button b{color:#e2c891}.room-button small{color:#ccd6cb}.collection-card .card-num{color:#7a5b2c}
 .route li{color:#3f3522}
 .disclaimer,#object-voice-note{color:#5c5d4d}
+/* v0.18: o texto oculto da contagem fica preso à aba (não alarga a janela) */
+.inventory-tab{position:relative}
+/* v0.18: em telas de toque estreitas (< 360 px) os modos de câmera ficam no botão de câmera
+   junto ao joystick, para o HUD caber numa linha e não cobrir a legenda da sala. */
+@media (max-width:359px) and (pointer:coarse){html:not(.gamepad) .scene-tools .camera-modes{display:none}}
+/* v0.18: identidade visual de cada época no cartão de transição (cor, faixa e ambientação).
+   Texto claro sobre fundo escuro em todas as épocas (contraste > 7:1). */
+.transition-veil{--era-a:#234a3e;--era-b:#0f1f1a;--era-line:#d4b879;background:radial-gradient(circle at 50% 60%,var(--era-a),var(--era-b))}
+.transition-veil>div{border-top:4px solid var(--era-line);border-bottom:4px solid var(--era-line);max-width:min(620px,92%)}
+.transition-veil[data-era="1"]{--era-a:#4a3624;--era-b:#1b130c;--era-line:#d9b57a}
+.transition-veil[data-era="2"]{--era-a:#3d4428;--era-b:#151a0e;--era-line:#c9b46a}
+.transition-veil[data-era="3"]{--era-a:#2c3350;--era-b:#10131f;--era-line:#e0c27a}
+.transition-veil[data-era="4"]{--era-a:#1f4a52;--era-b:#0b1b1e;--era-line:#9fd0d6}
+.transition-veil[data-era="5"]{--era-a:#3d3d3b;--era-b:#141413;--era-line:#c8c2b4}
+.transition-veil[data-era="6"]{--era-a:#234a3e;--era-b:#0f1f1a;--era-line:#e9d48f}
+.transition-veil .veil-motif{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#e8dcc0}
+.route li.done{color:#1f1a10}

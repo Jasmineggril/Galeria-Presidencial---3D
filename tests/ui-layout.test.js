@@ -136,3 +136,18 @@ test('auditoria 15/12: foco volta ao Menu, oferta de desempenho espera a janela 
   assert.match(museum, /setAttribute\('aria-label',\$\('camera-cycle'\)\.textContent\+' — câmera: '/);
   assert.match(html, /<button id="camera-cycle" aria-label="CÂM — trocar modo de câmera">CÂM/);
 });
+
+test('0.18: cartão de transição com identidade de cada época e ambientação do museu', () => {
+  assert.match(html, /<small id="veil-note"><\/small><span class="veil-motif" id="veil-motif"><\/span>/);
+  assert.match(museum, /veil\.dataset\.era=String\(to\);\$\('veil-motif'\)\.textContent='Ambientação do museu: '\+periodByRoom\(to\)\.motif\.toLowerCase\(\);/);
+  assert.match(museum, /\+transitionText\(from\.id,to\):r\.description;\}/, 'sem sala de origem, o cartão mostra o contexto da sala');
+  const css = read('museum.css');
+  for (let n = 1; n <= 6; n++) assert.match(css, new RegExp('\\.transition-veil\\[data-era="' + n + '"\\]\\{--era-a:#[0-9a-f]{6};--era-b:#[0-9a-f]{6};--era-line:#[0-9a-f]{6}\\}'), 'era ' + n);
+});
+
+test('0.18: HUD cabe numa linha em 320 px e o inventário não rola para o lado', () => {
+  const css = read('museum.css');
+  assert.match(css, /@media \(max-width:359px\) and \(pointer:coarse\)\{html:not\(\.gamepad\) \.scene-tools \.camera-modes\{display:none\}\}/);
+  assert.match(html, /<button id="camera-cycle"/, 'o botão de câmera junto ao joystick continua disponível');
+  assert.match(css, /\.inventory-tab\{position:relative\}/);
+});

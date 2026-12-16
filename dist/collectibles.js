@@ -73,8 +73,8 @@ const roomYears = room => ROOMS.find(r => r.id === room)?.years || '';
 
 /* ------------------------------------------------------------------ catálogo */
 /** Reprodução de cada objeto das vitrines. A máquina de escrever não cabe na mão. */
-const OBJECT_CATEGORY = {documento: 'documentos', livro: 'documentos', mapa: 'documentos', planta: 'documentos', cedula: 'documentos', maquina: 'objetos', dinheiro: 'moedas'};
-const OBJECT_SHAPE = {documento: 'sheet', livro: 'book', mapa: 'map', planta: 'blueprint', cedula: 'ballot', maquina: null, dinheiro: 'banknote'};
+const OBJECT_CATEGORY = {documento: 'documentos', livro: 'documentos', mapa: 'documentos', planta: 'documentos', cedula: 'documentos', maquina: 'objetos', dinheiro: 'moedas', carta: 'documentos'};
+const OBJECT_SHAPE = {documento: 'sheet', livro: 'book', mapa: 'map', planta: 'blueprint', cedula: 'ballot', maquina: null, dinheiro: 'banknote', carta: 'sheet'};
 
 function reproductions() {
   return OBJECTS.map(o => ({
