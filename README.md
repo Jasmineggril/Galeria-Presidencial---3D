@@ -9,7 +9,7 @@ Explore seis salas históricas, conheça os presidentes por meio de bustos tridi
 
 > Projeto acadêmico em desenvolvimento. Os bustos são representações estilizadas e provisórias, sem fidelidade facial garantida.
 
-Versão do pacote: 0.17.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
+Versão do pacote: 0.18.0. Cada envio para `main` é publicado pelo Vercel a partir de `dist/`, sem etapa de build.
 
 ## 🎯 Objetivo
 
@@ -234,7 +234,7 @@ A publicação estática do frontend não ativa automaticamente esses serviços.
 
 ### Objetos, missões, visitas guiadas e configurações (0.16.0)
 
-- **Objetos históricos**: 12 vitrines, duas por sala, com documentos, cédulas, mapa, planta e máquina de escrever. Todas são **recriações ilustrativas**, com data, contexto, pergunta para pensar e fonte oficial. Também abrem pelo botão "Objetos desta sala", sem caminhar.
+- **Objetos históricos**: 13 vitrines, duas por sala e três na Sala 02, com documentos, cédulas, mapa, planta, máquina de escrever e carta. Todas são **recriações ilustrativas**, com data, contexto, pergunta para pensar e fonte oficial. Também abrem pelo botão "Objetos desta sala", sem caminhar.
 - **Missões de investigação**: uma por sala, oferecidas pelo guia em "Você tem alguma missão para mim?". O progresso é retomável, a missão não exige a cantina e termina com um retorno educativo.
 - **Passaporte e diário**: carimbos por sala, personagens, objetos e investigações. O diário reúne descobertas e recomendações, com atalhos para fichas, objetos e guias.
 - **Visitas guiadas**: rápida (cerca de 5 min), intermediária (cerca de 15 min) e aprofundada (cerca de 30 min), com pausar, pular, voltar, retomar e encerrar. As durações são estimadas pelo tempo de leitura.
@@ -252,6 +252,14 @@ A publicação estática do frontend não ativa automaticamente esses serviços.
 - **[História da Presidência do Brasil](dist/historia.html):** seis períodos, linha do tempo, 36 presidentes com retrato e crédito, busca, filtro, links para as salas e fichas, narração e referências. Funciona sem WebGL.
 - **ElevenLabs:** pendente. A chave cadastrada no ambiente não tem permissão de leitura de créditos, vozes nem síntese; nenhum áudio foi gerado e nenhum é anunciado como disponível.
 - Arquitetura, verificação, limitações e autoavaliação em [docs/interatividade-acervo-2026-12.md](docs/interatividade-acervo-2026-12.md).
+
+### HUD, transições por época e nova vitrine (0.18.0)
+
+- **HUD**: rótulos visíveis, painéis Menu e Salas com × de 44 px no topo, retorno do foco e barra numa linha de 320 a 1920 px.
+- **Transições**: o cartão entre salas tem cor, faixas e ambientação próprias de cada época. Continua com "Pular transição" e respeita o movimento reduzido.
+- **Nova vitrine na Sala 02**: "Cartas falsas na campanha de Artur Bernardes", recriação de um envelope vazio, com fatos tirados da ficha do presidente.
+- **Correções**: a oferta automática de modo leve não fecha mais a janela aberta; o foco volta ao botão Menu no celular; o Inventário não rola para o lado; contrastes e nomes acessíveis foram ajustados.
+- Análise dos 18 itens do pedido de evolução, verificação nas 8 larguras, limitações e autoavaliação em [docs/evolucao-0.18-2026-12.md](docs/evolucao-0.18-2026-12.md).
 
 ## 🗺️ Salas históricas
 
@@ -563,7 +571,7 @@ Executar os testes de integração do backend:
 node --test tests/backend.integration.test.js
 ```
 
-Na última execução, em 15/12/2026, `npm run check` passou os **233 testes** (18 deles de integração do backend). Em 12/12/2026, `python -m unittest tests/eleven_alignment_test.py tests/qr_decode_test.py` passou os 5 testes em Python. A cobertura inclui:
+Na última execução, em 16/12/2026, `npm run check` passou os **238 testes** (18 deles de integração do backend), e `python -m unittest tests/eleven_alignment_test.py tests/qr_decode_test.py` passou os 5 testes em Python (com OpenCV instalado). A cobertura inclui:
 - catálogo, narração, modelos, movimento, câmeras, avatar e backend;
 - inventário: itens sem duplicação, segurar e guardar, conservação no guarda-volumes, estado corrigido, posição da mão e animações por modo;
 - callbacks da cena fornecidos pelo museu (fichas dos objetos);

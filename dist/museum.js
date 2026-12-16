@@ -163,7 +163,7 @@ function openBustViewer(p){
  resize();
 }
 function closeBustViewer(){bustViewer?.dispose();bustViewer=null;}
-function afterClose(d){ui.closed(d.id);{if(d.id==='detail-dialog'){closeBustViewer();detailAvatar?.destroy();detailAvatar=null;narrator.stop();bustReferenceRequest++;bustReferenceDisplay.replaceChildren();bustReferencePanel.open=false;bustReferenceStatus.textContent='Abra esta área para carregar o conceito visual.';if(resumeQuizAfterDetail&&!document.querySelector('dialog[open]')){resumeQuizAfterDetail=false;quizUI.draw();openDialog($('quiz-dialog'));$('quiz-title').focus({preventScroll:true});d._opener=null;return;}}if(d.id==='avatar-dialog')stopPreview();const next=afterDialogClose({entered,dialogOpen:!!document.querySelector('dialog[open]'),travelling,openerConnected:!!d._opener?.isConnected,openerOutsideScene:!!d._opener&&d._opener!==document.body&&!$('scene-container').contains(d._opener)});if(next.resume)setMovement(true);if(next.focus==='scene')$('scene-container').focus({preventScroll:true});else if(next.focus==='opener'){try{d._opener.focus({preventScroll:true});}catch{}}d._opener=null;}}
+function afterClose(d){ui.closed(d.id);{if(d.id==='detail-dialog'){closeBustViewer();detailAvatar?.destroy();detailAvatar=null;narrator.stop();bustReferenceRequest++;bustReferenceDisplay.replaceChildren();bustReferencePanel.open=false;bustReferenceStatus.textContent='Abra esta área para carregar o conceito visual.';if(resumeQuizAfterDetail&&!document.querySelector('dialog[open]')){resumeQuizAfterDetail=false;quizUI.draw();openDialog($('quiz-dialog'));$('quiz-title').focus({preventScroll:true});d._opener=null;return;}}if(d.id==='avatar-dialog')stopPreview();if(d._opener&&d._opener.checkVisibility&&!d._opener.checkVisibility()&&d._opener.closest('#scene-more'))d._opener=$('more-button');const next=afterDialogClose({entered,dialogOpen:!!document.querySelector('dialog[open]'),travelling,openerConnected:!!d._opener?.isConnected,openerOutsideScene:!!d._opener&&d._opener!==document.body&&!$('scene-container').contains(d._opener)});if(next.resume)setMovement(true);if(next.focus==='scene')$('scene-container').focus({preventScroll:true});else if(next.focus==='opener'){try{d._opener.focus({preventScroll:true});}catch{}}d._opener=null;}if(pendingOffer&&!document.querySelector('dialog[open]')){const o=pendingOffer;pendingOffer=null;setTimeout(()=>offerLevel(o),600);}}
 const narrator=new AudioGuide({onChange:s=>{
  detailAvatar?.setState(s.state);
  $('narrate-pause').disabled=s.state!=='playing';$('narrate-play').disabled=['playing','loading'].includes(s.state);$('narrate-play').textContent=s.state==='paused'?'▶ Continuar':'▶ Ouvir minha história';
@@ -190,8 +190,8 @@ async function travel({room:to,arrival,via}){
  if(travelling||!room(to))return;travelling=true;narrator.stop();setMovement(false);setJoystick(0,0);
  const r=room(to),veil=$('transition-veil');
  $('veil-kind').textContent=via==='elevator'?'ELEVADOR ACESSÍVEL':via==='stairs-up'?'SUBINDO A ESCADA':'DESCENDO PARA O PRÓXIMO NÍVEL';
- $('veil-title').textContent='Sala '+pad2(to)+' · '+periodByRoom(to).numeral+' · '+r.title;$('veil-note').textContent=r.years+' · carregando a sala…';
- {const from=room(activeRoom);$('veil-transition').textContent=from&&from.id!==to?(to>from.id?'Você está saindo de '+from.title+' e entrando em '+r.title+'. ':'Você está saindo de '+from.title+' e voltando a '+r.title+'. ')+transitionText(from.id,to):'';}
+ $('veil-title').textContent='Sala '+pad2(to)+' · '+periodByRoom(to).numeral+' · '+r.title;veil.dataset.era=String(to);$('veil-motif').textContent='Ambientação do museu: '+periodByRoom(to).motif.toLowerCase();$('veil-note').textContent=r.years+' · carregando a sala…';
+ {const from=room(activeRoom);$('veil-transition').textContent=from&&from.id!==to?(to>from.id?'Você está saindo de '+from.title+' e entrando em '+r.title+'. ':'Você está saindo de '+from.title+' e voltando a '+r.title+'. ')+transitionText(from.id,to):r.description;}
  // Cartão da época: tempo de leitura conforme as configurações; "Pular transição", Enter ou Esc encerram antes.
  const timing=transitionTiming(prefs,reducedMotion);
  veil.hidden=false;veil.classList.remove('out');veil.classList.toggle('instant',reducedMotion);
@@ -207,7 +207,7 @@ async function travel({room:to,arrival,via}){
  travelling=false;if(entered)setMovement(true);$('scene-container').focus({preventScroll:true});
  toast((arrival==='landing'?'Você voltou ao patamar da Sala '+pad2(to)+'. A escada sobe para o salão.':'Você chegou à Sala '+pad2(to)+' · '+r.title+'.')+' '+currencyNotice(to));
 }
-function applyMode(mode){const m=setCameraMode(mode);store.set('gp.camera',m);document.querySelectorAll('[data-camera]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.camera===m)));$('camera-cycle').textContent=m==='first'?'1ª':m==='third'?'3ª':'ALTO';$('camera-cycle').setAttribute('aria-label','Câmera: '+CAMERA_LABELS[m]+'. Tocar para trocar');if(entered)toast('Câmera: '+CAMERA_LABELS[m]+(m==='iso'?' · clique no chão para caminhar':''));}
+function applyMode(mode){const m=setCameraMode(mode);store.set('gp.camera',m);document.querySelectorAll('[data-camera]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.camera===m)));$('camera-cycle').textContent=m==='first'?'1ª':m==='third'?'3ª':'ALTO';$('camera-cycle').setAttribute('aria-label',$('camera-cycle').textContent+' — câmera: '+CAMERA_LABELS[m]+'. Tocar para trocar');if(entered)toast('Câmera: '+CAMERA_LABELS[m]+(m==='iso'?' · clique no chão para caminhar':''));}
 document.querySelectorAll('[data-camera]').forEach(b=>b.onclick=()=>applyMode(b.dataset.camera));
 $('camera-cycle').onclick=()=>applyMode(nextMode(getCameraMode()));
 /* ---------------- Modos de experiência: Automático, Completo 3D, Leve 3D e 2D */
@@ -286,8 +286,10 @@ function autoTick(t){
 }
 /** Oferta de nível com consentimento: o modo Automático nunca muda sozinho
  * de nível para baixo — ele pergunta e registra a recusa. */
+/* Se o visitante estiver lendo uma janela, a oferta espera ela fechar (não a substitui). */
+let pendingOffer=null;
 function offerLevel(d){
- if(offerOpen)return;offerOpen=true;
+ if(offerOpen)return;if(document.querySelector('dialog[open]')){pendingOffer=d;return;}offerOpen=true;
  const light=d.level==='light';
  info(light?'O aparelho está com pouco desempenho':'Desempenho muito baixo nesta sala',root=>{
   root.append(el('p',light
@@ -394,8 +396,10 @@ $('scene-more').addEventListener('click',e=>{const b=e.target.closest('button');
 document.addEventListener('pointerdown',e=>{if($('more-button').getAttribute('aria-expanded')==='true'&&!e.target.closest('#scene-more,#more-button'))setMore(false);if($('hud-rooms').getAttribute('aria-expanded')==='true'&&!e.target.closest('#rooms-menu,#hud-rooms'))setRoomsMenu(false);});
 // Esc fecha só a superfície do topo (o <dialog> nativo cuida de si); o foco volta a quem a abriu.
 const ESC_FOCUS={'scene-more':'more-button',onboarding:'help-button','rooms-menu':'hud-rooms','tour-panel':'hud-tours'};
+/* Devolve o foco ao botão de origem; se ele estiver escondido dentro do Menu fechado, ao botão Menu. */
+function focusBack(id){let t=$(ESC_FOCUS[id]);if(t&&t.checkVisibility&&!t.checkVisibility()&&t.closest('#scene-more'))t=$('more-button');t?.focus({preventScroll:true});}
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
- const id=ui.escape();if(!id)return;e.preventDefault();$(ESC_FOCUS[id])?.focus({preventScroll:true});});
+ const id=ui.escape();if(!id)return;e.preventDefault();focusBack(id);});
 setInputGate(()=>ui.blocksScene());
 // Menus da barra: altura limitada ao espaço que sobra na galeria (ela corta o que passa da borda).
 function fitMenu(m){m.style.removeProperty('--menu-max');const g=document.querySelector('.gallery').getBoundingClientRect(),t=m.getBoundingClientRect().top;m.style.setProperty('--menu-max',Math.max(140,Math.floor(g.bottom-t-10))+'px');}
@@ -580,7 +584,7 @@ function pollGamepad(){
  if(dir&&shouldRepeat(now-gpHeld.since,gpHeld.last)){gpHeld.last=now-gpHeld.since;moveFocus(dir);}
  for(const b of pressed){
   if(b==='a'){const el=document.activeElement;if(el&&el!==document.body&&el.matches(FOCUSABLE))el.click();else if(!entered&&!dialog&&!$('enter-button').disabled)$('enter-button').focus();}
-  else if(b==='b'){if(dialog)dialog.close();else{const id=ui.escape();if(id)$(ESC_FOCUS[id])?.focus({preventScroll:true});}}
+  else if(b==='b'){if(dialog)dialog.close();else{const id=ui.escape();if(id)focusBack(id);}}
   else if(b==='start'&&!entered&&!dialog&&ready)startVisit();
  }
 }

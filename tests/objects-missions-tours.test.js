@@ -18,10 +18,11 @@ const museum = readFileSync(new URL('../dist/museum.js', import.meta.url), 'utf8
 const memStore = () => { const m = new Map(); return {getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m}; };
 
 /* ---------------------------------------------------------------- objetos */
-test('objetos: dois por sala, ids únicos, tipo conhecido e aviso de recriação', () => {
-  assert.equal(OBJECTS.length, 12);
+test('objetos: dois por sala (três na Sala 02), ids únicos, tipo conhecido e aviso de recriação', () => {
+  assert.equal(OBJECTS.length, 13);
   assert.equal(new Set(OBJECTS.map(o => o.id)).size, OBJECTS.length);
-  for (const r of ROOMS) assert.equal(objectsByRoom(r.id).length, 2, 'sala ' + r.id);
+  for (const r of ROOMS) assert.equal(objectsByRoom(r.id).length, r.id === 2 ? 3 : 2, 'sala ' + r.id);
+  for (const r of ROOMS) assert.equal(new Set(objectsByRoom(r.id).map(o => o.slot)).size, objectsByRoom(r.id).length, 'vitrines distintas na sala ' + r.id);
   for (const o of OBJECTS) {
     assert.ok(OBJECT_KINDS[o.kind], o.id + ': tipo');
     assert.ok(o.title && o.date && o.look && o.question, o.id + ': campos');
@@ -58,7 +59,7 @@ test('objetos: vitrines em piso livre, alcançáveis e interagíveis de perto', 
   for (const r of ROOMS) {
     const count = CATALOG.filter(p => p.room === r.id).length;
     const L = roomLayout({roomId: r.id, count});
-    assert.equal(L.objects.length, 2);
+    assert.equal(L.objects.length, objectsByRoom(r.id).length);
     for (const spot of L.objects) {
       assert.equal(isWalkable(L, spot.x, spot.z), false, 'vitrine é obstáculo');
       for (const d of L.doors) if ((d.y ?? 0) === 0) assert.ok(Math.hypot(spot.x - d.x, spot.z - d.z) > 2, 'longe da porta ' + d.id);

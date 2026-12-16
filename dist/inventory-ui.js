@@ -49,8 +49,9 @@ export function createInventoryUI(deps = {}) {
       const n = t.id === 'todos' ? view.length : filterView(view, {category: t.id}).length;
       const b = el('button', undefined, 'inventory-tab'); b.type = 'button'; b.dataset.category = t.id;
       b.setAttribute('aria-pressed', String(category === t.id));
-      b.append(el('span', t.icon, 'inventory-tab-icon'), el('span', t.label), el('span', String(n), 'inventory-count'));
-      b.setAttribute('aria-label', `${t.label}: ${n} ${n === 1 ? 'item' : 'itens'}`);
+      const icon = el('span', t.icon, 'inventory-tab-icon'); icon.setAttribute('aria-hidden', 'true');
+      const count = el('span', String(n), 'inventory-count'); count.append(el('span', n === 1 ? ' item' : ' itens', 'visually-hidden'));
+      b.append(icon, el('span', t.label + ' '), count);
       b.onclick = () => { category = t.id; render(); };
       box.append(b);
     }
@@ -154,7 +155,7 @@ export function createInventoryUI(deps = {}) {
   /* ---------------- prévia 3D do item */
   function startPreview(stage, item) {
     stage.tabIndex = -1;
-    stage.setAttribute('role', 'img');
+    stage.setAttribute('role', 'group');
     stage.setAttribute('aria-label', 'Representação ilustrativa: ' + item.name);
     const T = window.AFRAME?.THREE;
     const fallback = () => { stage.classList.add('inventory-stage-icon'); stage.append(el('span', itemIcon(item), 'inventory-big-icon')); };

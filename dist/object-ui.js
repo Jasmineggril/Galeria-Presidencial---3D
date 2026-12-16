@@ -46,7 +46,7 @@ export function createObjectUI({openDialog, onExamine = () => {}, openPanel = ()
   function stopPreview() { preview?.dispose(); preview = null; }
   function renderStage(obj) {
     const stage = $('object-stage'); stopPreview(); stage.replaceChildren(); stage.className = 'object-stage inventory-stage';
-    stage.setAttribute('role', 'img'); stage.setAttribute('aria-label', 'Recriação ilustrativa em 3D: ' + obj.title + '. Arraste ou use os botões para girar.');
+    stage.setAttribute('role', 'group'); stage.setAttribute('aria-label', 'Recriação ilustrativa em 3D: ' + obj.title + '. Arraste ou use os botões para girar.');
     const T = window.AFRAME?.THREE;
     if (level() !== '2d' && T) {
       const model = buildObjectModel(T, obj);
